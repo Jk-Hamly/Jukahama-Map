@@ -200,20 +200,16 @@ local function OnTaxiMapChanged()
     return
   end
   local known = Legend:GetKnownFlightPaths()
-  -- A flight master lists the flight paths the player knows: Current (here), Reachable, and
-  -- Unreachable (known, but no route to it from here; Blizzard's flight map hides those). All
-  -- are known, so Unreachable ones are no longer left green.
-  -- UNVERIFIED: that Forever's flight masters list no undiscovered flight paths as Unreachable;
-  -- the debug line below names the Unreachable ones, to check against the player's own.
-  local unreachable
+  -- A flight master's map says which flight paths the player can fly to (Reachable) or is at
+  -- (Current); the rest are Unreachable, which are the undiscovered ones (it lists even unused
+  -- placeholders that way), so only the first two are noted.
+  -- shortcut: a known flight path with no route from this flight master stays green, until a
+  -- flight master that connects to it is opened.
   for _, node in ipairs(C_TaxiMap.GetAllTaxiNodes(mapID)) do
-    known[node.nodeID] = true
-    if node.state == Enum.FlightPathState.Unreachable then
-      unreachable = (unreachable and unreachable .. ", " or "") .. node.name
+    if node.state ~= Enum.FlightPathState.Unreachable then
+      known[node.nodeID] = true
     end
   end
-  ns:Debug(("Map: flight master on map %d; unreachable but known: %s"):format(mapID,
-    unreachable or "none"))
   AskAgain()
 end
 
@@ -264,8 +260,8 @@ function Legend:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   end
 end
 
--- Returns the addons the legend offers a filter for: installed, loaded addons whose icons this
--- map shows, and no others.
+-- Returns the addons the legend offers a filter for (and the settings their own icon settings):
+-- installed, loaded addons whose icons this map shows, and no others.
 local function GetAddons()
   local names = ns.Pins:GetAddons()
   for _, source in ipairs({ ns.Gather, ns.HandyNotes, ns.RareScanner }) do
@@ -276,6 +272,11 @@ local function GetAddons()
   end
   table.sort(names)
   return names
+end
+
+-- The same list, for the settings' page of each addon's icons.
+function Legend:GetAddons()
+  return GetAddons()
 end
 
 -- Returns the legend's columns, each its sections top to bottom: { label, kinds }.

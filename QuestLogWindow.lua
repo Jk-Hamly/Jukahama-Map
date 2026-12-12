@@ -94,7 +94,9 @@ local function Refresh()
   -- details borrow: they are left to it until it closes (QuestLog.lua refreshes then).
   if QuestFrame:IsShown() then
     portraitQuestID = nil
-  else
+  elseif detailsPane:IsVisible() then
+    -- Only while the details show: beside the map the list alone is up most of the time, and
+    -- every way to the details refreshes as it turns to them.
     ns.QuestDetails:ShowQuest(selectedQuestID)
     if window and window:IsShown() then
       UpdatePortrait()
@@ -159,6 +161,9 @@ end
 -- Shows only the player's zone's quests: every zone heading collapsed but the one the player is
 -- in (as the log opens, in its window or beside the map, and as the player enters a new zone).
 function Module:CollapseToPlayerZone()
+  if not self.db.collapseToZone then
+    return
+  end
   ns.QuestData:CollapseToZone(GetRealZoneText())
 end
 
@@ -171,6 +176,8 @@ end
 -- Returns the list's and the details' panes, made the first time in parent.
 function Module:GetPanes(parent)
   if not listPane then
+    -- The list's menus call Blizzard's quest log functions, which its map addon holds.
+    ns:LoadBlizzardMap()
     listPane = CreateFrame("Frame", nil, parent)
     ns.QuestList:Create(listPane)
     detailsPane = CreateFrame("Frame", nil, parent)
@@ -272,8 +279,8 @@ end
 -- Opens the quest log, on questID's details if given, building it the first time; beside the
 -- map instead while the map is open.
 function Module:OpenWindow(questID)
-  -- With the map open, the quest log opens beside it instead.
-  local map = self:GetShownMap()
+  -- With the map open, the quest log opens beside it instead (unless set not to).
+  local map = self:GetDockMap()
   if map then
     self:OpenMapPanel(map, questID)
     return

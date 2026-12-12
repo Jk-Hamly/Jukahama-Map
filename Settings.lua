@@ -71,10 +71,7 @@ local function BuildPage(page)
   panel.refreshers = {}
   panel.searchItems = {}
   page.build(panel)
-  -- A page that set its own height (part of it hidden) keeps it.
-  if not panel.isHeightSet then
-    panel:SetHeight(math.max(1, panel.layout and panel.layout.offset or 1))
-  end
+  panel:SetHeight(math.max(1, panel.layout and panel.layout.offset or 1))
   page.panel = panel
 end
 
@@ -344,10 +341,9 @@ function Options:RegisterPage(key, title, build, icon)
   pagesByKey[key] = page
 end
 
--- Changes a page's height after part of it showed or hid, and the scroll range when it is the
--- page on show.
+-- Changes a built page's height after controls were added to it, and the scroll range when it
+-- is the page on show.
 function Options:SetPageHeight(panel, height)
-  panel.isHeightSet = true
   panel:SetHeight(math.max(1, height))
   if selectedPage and selectedPage.panel == panel then
     self.window.scrollChild:SetHeight(panel:GetHeight() + ns.Style.Options.PAGE_INSET * 2)

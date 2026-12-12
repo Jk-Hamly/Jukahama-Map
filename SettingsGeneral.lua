@@ -2,9 +2,9 @@ local addonName, ns = ...
 
 local L = ns.L
 
--- The settings window's General page: which profile this character's settings come from (and
--- making, copying, resetting and deleting profiles), and debug messages and the debug log; and
--- its Credits page.
+-- The settings window's General page (the map's own general settings, from MapOptions.lua, and
+-- debug messages and the debug log), its Profile page (which profile this character's settings
+-- come from, and making, copying, resetting and deleting profiles) and its Credits page.
 
 -- The page's controls that change with the profiles: the profile menus, and the buttons that ask
 -- for a second click to confirm.
@@ -127,17 +127,13 @@ local function CreateNamedProfile()
   Report(ns.Database:SetProfile(name))
 end
 
--- Builds the page the first time it is shown.
-local function BuildPage(panel)
+-- Builds the Profile page the first time it is shown.
+local function BuildProfilePage(panel)
   local Options = ns.Options
   local Database = ns.Database
   local Style = ns.Style
   local layout = Options:CreateLayout(panel)
-  Options:AddHeading(layout, L["General"], "HEADING")
-  Options:AddDescription(layout, L["Settings for the whole addon: profiles, and finding "
-    .. "problems."])
-
-  Options:AddHeading(layout, L["Profile"], "HEADER")
+  Options:AddHeading(layout, L["Profile"], "HEADING")
   Options:AddDescription(layout, L["A profile holds every part's settings. Every character "
     .. "starts on the shared Default profile, so changing it changes all characters on it; a "
     .. "character can have a profile of its own, or share a named one with others."])
@@ -208,6 +204,19 @@ local function BuildPage(panel)
   MakeConfirmButton(reset, L["Reset"], function()
     Report(Database:ResetProfile())
   end)
+end
+
+-- Builds the General page the first time it is shown: the map's own general settings, then
+-- finding problems.
+local function BuildGeneralPage(panel)
+  local Options = ns.Options
+  local Database = ns.Database
+  local layout = Options:CreateLayout(panel)
+  Options:AddHeading(layout, L["General"], "HEADING")
+  Options:AddDescription(layout, L["One seamless map of both continents, with the quest log "
+    .. "and the dungeons and raids beside it. The underground view and what the map shows are "
+    .. "switched with the map's own buttons (Underground view, Filter)."])
+  ns.map:AddGeneralSettings(layout)
 
   Options:AddHeading(layout, L["Troubleshooting"], "HEADER")
   Options:AddCheckbox(layout, L["Enable debug messages in chatlog"], function()
@@ -232,8 +241,9 @@ local function BuildPage(panel)
     .. "debug-map). This session only."])
 end
 
--- Builds the Credits page: every source the addon's data and art come from (ns.CREDITS), with
--- what it is used for, its licence and where it lives; those reached through another under it.
+-- Builds the Credits page: every source the addon's data and art come from (ns.CREDITS), under
+-- its group's heading, each with its name, what it is used for, and its licence and where it
+-- lives; then the sources reached through another, under the one they came through.
 local function BuildCreditsPage(panel)
   local Options, Style = ns.Options, ns.Style
   local layout = Options:CreateLayout(panel)
@@ -241,31 +251,39 @@ local function BuildCreditsPage(panel)
   Options:AddDescription(layout, L["The addon's data and art come from these sources, with "
     .. "thanks. Their licences travel with the data that uses them."])
   local nameHex, mutedHex = Style.Colors.NAME_HEX, Style.Colors.MUTED_HEX
-  local reached = {}
-  for _, credit in ipairs(ns.CREDITS) do
-    if credit.through then
-      reached[#reached + 1] = credit
-    else
-      Options:AddDescription(layout, ("%s: %s %s"):format(Style:Colorize(credit.name, nameHex),
-        credit.use, Style:Colorize(("(%s; %s)"):format(credit.licence, credit.url), mutedHex)))
+  -- Returns a source's licence and address, muted, for the line under it.
+  local function Terms(credit)
+    return Style:Colorize(("%s - %s"):format(credit.licence, credit.url), mutedHex)
+  end
+  for _, group in ipairs(ns.CREDIT_GROUPS) do
+    Options:AddHeading(layout, L[group.title], "HEADER")
+    for _, credit in ipairs(ns.CREDITS) do
+      if credit.group == group.key then
+        Options:AddDescription(layout, ("%s\n%s\n%s"):format(
+          Style:Colorize(credit.name, nameHex), credit.use, Terms(credit)))
+      end
     end
   end
   -- The sources reached through another, under the one they came through.
   local throughName
-  for _, credit in ipairs(reached) do
-    if credit.through ~= throughName then
-      throughName = credit.through
-      Options:AddDescription(layout, L["Through %s:"]:format(throughName))
+  for _, credit in ipairs(ns.CREDITS) do
+    if credit.through then
+      if credit.through ~= throughName then
+        throughName = credit.through
+        Options:AddHeading(layout, L["Through %s"]:format(throughName), "HEADER")
+      end
+      Options:AddDescription(layout, ("%s\n%s"):format(Style:Colorize(credit.name, nameHex),
+        Terms(credit)))
     end
-    Options:AddDescription(layout, ("  %s %s"):format(Style:Colorize(credit.name, nameHex),
-      Style:Colorize(("(%s; %s)"):format(credit.licence, credit.url), mutedHex)))
   end
 end
 
--- Adds the General page, first in the settings window, and the addon's entry in the game's
--- Options.
+-- Adds the General and Profile pages, first in the settings window, and the addon's entry in
+-- the game's Options.
 function ns.Options:RegisterGeneralPages()
-  self:RegisterPage("General", L["General"], BuildPage, ns.Style.Options.NAV_ICONS.general)
+  local icons = ns.Style.Options.NAV_ICONS
+  self:RegisterPage("General", L["General"], BuildGeneralPage, icons.general)
+  self:RegisterPage("Profile", L["Profile"], BuildProfilePage, icons.profile)
   self:RegisterGameSettingsEntry()
 end
 

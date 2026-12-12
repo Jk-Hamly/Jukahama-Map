@@ -155,8 +155,12 @@ function Data:Collect()
   return entries
 end
 
--- Opens or closes a heading.
+-- Opens or closes a heading. Left alone while searching: a search opens every heading, and one
+-- closed then would drop out of the results with no row left to open it again.
 function Data:ToggleHeader(entry)
+  if savedHeaderStates then
+    return
+  end
   if entry.isCollapsed then
     ExpandQuestHeader(entry.questLogIndex)
   else
@@ -209,14 +213,22 @@ function Data:ExpandQuestHeading(questID)
   end
 end
 
--- Tracks or stops tracking every quest under a heading, as Blizzard's heading menu does.
-function Data:SetHeaderTracked(headingIndex, isTracked)
-  for index = headingIndex + 1, C_QuestLog.GetNumQuestLogEntries() do
+-- Tracks or stops tracking every quest under the heading titled headingTitle, as Blizzard's
+-- heading menu does. The heading is found by its title now: its place in the log may have changed
+-- since the menu opened.
+function Data:SetHeaderTracked(headingTitle, isTracked)
+  local isUnder = false
+  for index = 1, C_QuestLog.GetNumQuestLogEntries() do
     local info = C_QuestLog.GetInfo(index)
-    if not info or info.isHeader then
+    if not info then
       return
     end
-    if not info.isHidden then
+    if info.isHeader then
+      if isUnder then
+        return
+      end
+      isUnder = info.title == headingTitle
+    elseif isUnder and not info.isHidden then
       local isWatched = QuestUtils_IsQuestWatched(info.questID)
       if isTracked and not isWatched then
         C_QuestLog.AddQuestWatch(info.questID)

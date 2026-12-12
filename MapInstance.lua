@@ -187,9 +187,11 @@ local function GetFloorName(floorIndex)
   return shownDungeon.floors[floorIndex].name or L["%dF"]:format(GetFloorNumber(floorIndex))
 end
 
--- Gives a piece its place in the stack: the floor on show on top in full colour, the others
--- beneath it, lowest first, dimmed.
+-- Gives a piece its place in the stack: the floor on show on top in full colour, the floors
+-- under it beneath, lowest first, dimmed; the floors above it are not drawn, as they would
+-- only show round its edges.
 local function StackPiece(piece)
+  piece:SetAlpha(piece.floor > shownFloor and 0 or 1)
   if piece.floor == shownFloor then
     piece:SetDrawLayer("ARTWORK", TOP_SUBLEVEL)
     piece:SetVertexColor(brightness, brightness, brightness)
@@ -535,7 +537,8 @@ local function ListMarkers()
   end
 end
 
--- Dims the markers off the floor on show, as their floors are, and keeps those on it on top.
+-- Dims the markers under the floor on show, as their floors are, hides those above it, and keeps
+-- those on it on top.
 local function StackMarkers()
   local dim = ns.Style.Map.INSTANCE_FLOOR_DIM
   local base = markerLayer:GetFrameLevel() + 1
@@ -552,6 +555,7 @@ local function StackMarkers()
       marker.ring:SetVertexColor(shade, shade, shade)
     end
     marker:SetFrameLevel(isOnFloor and base + 1 or base)
+    marker:SetShown(marker.floor <= shownFloor)
   end
 end
 
@@ -1037,11 +1041,6 @@ function Instance:SetBrightness(value)
       StackPiece(canvas.pieces[i])
     end
   end
-end
-
--- True while the view is on show.
-function Instance:IsShown()
-  return view ~= nil and view:IsShown()
 end
 
 -- Creates the view over parent (the map), hidden: parchment edge to edge and the floors'

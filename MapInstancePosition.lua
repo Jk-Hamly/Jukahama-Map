@@ -143,7 +143,7 @@ local function FitPosition(now, seedNorth, seedWest, seedHeight)
     end
   end
   if count < MIN_READINGS then
-    north = nil
+    north, west, height = nil, nil, nil
     -- Once a round, so the debug log shows the finder runs but its readings are lost.
     if index == 1 then
       ns:Debug(("Map: instance position needs %d distances, has %d"):format(MIN_READINGS, count))
@@ -241,7 +241,7 @@ function InstancePosition:Stop()
   RestoreTracking()
   wipe(distances)
   wipe(readAt)
-  index, north = 0, nil
+  index, north, west, height = 0, nil, nil, nil
 end
 
 -- A /reload or logout: the player's own super-tracking back first.

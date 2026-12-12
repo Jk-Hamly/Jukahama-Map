@@ -159,14 +159,14 @@ local function OpenQuestMenu(row, questID)
 end
 
 -- Opens a heading's menu: track or untrack all its quests, and collapse or expand every heading.
-local function OpenHeadingMenu(row, questLogIndex)
+local function OpenHeadingMenu(row, headingTitle)
   MenuUtil.CreateContextMenu(row, function(_, root)
     root:CreateButton(L["Track all"], function()
-      ns.QuestData:SetHeaderTracked(questLogIndex, true)
+      ns.QuestData:SetHeaderTracked(headingTitle, true)
     end)
     if QuestUtil.CanRemoveQuestWatch() then
       root:CreateButton(L["Untrack all"], function()
-        ns.QuestData:SetHeaderTracked(questLogIndex, false)
+        ns.QuestData:SetHeaderTracked(headingTitle, false)
       end)
     end
     root:CreateDivider()
@@ -186,8 +186,8 @@ local function OnRowClick(row, mouseButton)
   local entry = row.entry
   if entry.isHeader then
     if mouseButton == "RightButton" then
-      OpenHeadingMenu(row, entry.questLogIndex)
-    else
+      OpenHeadingMenu(row, entry.title)
+    elseif not ns.QuestData:IsSearching() then
       PlayClick(true)
       ns.QuestData:ToggleHeader(entry)
     end

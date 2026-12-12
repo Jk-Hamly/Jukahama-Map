@@ -77,7 +77,7 @@ local function BuildEntries(list)
         entries[#entries + 1] = { title = KIND_TITLES[instance.kind] or instance.kind }
       end
       entries[#entries + 1] = { index = index, name = instance.name, levels = instance.levels,
-        boss = boss, item = item, isSelected = index == list.selected }
+        boss = boss, item = item }
     end
   end
   if #entries == 0 then
@@ -125,7 +125,7 @@ local function InitInstanceRow(list, row, entry)
   else
     row.name:SetText(entry.name)
     row.levels:SetText(entry.levels)
-    Style:SetRowSelected(row, entry.isSelected)
+    Style:SetRowSelected(row, false)
   end
 end
 
@@ -191,6 +191,8 @@ local function ShowSuggestions(list)
         row.icon:SetAtlas(suggestion.atlas)
       else
         row.icon:SetTexture(suggestion.icon)
+        -- A file keeps the last atlas's corner coordinates unless set back to the whole image.
+        row.icon:SetTexCoord(0, 1, 0, 1)
       end
       Style:SetRowSelected(row, i == list.highlighted)
       row:Show()
@@ -348,7 +350,7 @@ end
 -- as an instance is clicked or a suggestion picked. Returns the list.
 function InstanceList:Create(area, onPick)
   local Look = ns.Style.Dungeons
-  local list = setmetatable({ onPick = onPick, selected = nil, searchText = "",
+  local list = setmetatable({ onPick = onPick, searchText = "",
     suggestions = {}, suggestionRows = {}, highlighted = 1, isSearchQueued = false,
     isNamesSearchQueued = false }, InstanceList)
   list.applySearch = function()
@@ -387,9 +389,8 @@ function InstanceList:Create(area, onPick)
   return list
 end
 
--- Marks the instance at index (nil: none) as the chosen one and shows the list as it is now.
-function InstanceList:Refresh(index)
-  self.selected = index
+-- Shows the list as it is now.
+function InstanceList:Refresh()
   Style:SetListEntries(self.scrollBox, BuildEntries(self))
 end
 

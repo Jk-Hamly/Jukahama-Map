@@ -47,6 +47,8 @@ local Module = ns:RegisterPart("Map", {
     -- Fades the map to fadeOpacity percent while the player moves.
     fadeWhileMoving = false,
     fadeOpacity = 100,
+    -- Draws the doodles on the open sea (the maelstrom, the compass: Style.Map.SEA_ART).
+    showSeaArt = true,
     -- How bright the map's own art is drawn (its tiles, the sea, dungeon floor maps), in percent;
     -- markers and icons keep their own.
     brightness = 100,
@@ -83,6 +85,10 @@ local Module = ns:RegisterPart("Map", {
     },
     -- The addons whose icons the legend hides, by name: a set.
     hiddenAddons = {},
+    -- An addon's own icon settings, by name: { scale (percent of the icons' own size), hideZoom
+    -- (a key of Style.Map.ZOOM_STOPS) }; what one lacks comes from addonIconScale and
+    -- hideZoom.addons, as it does for icons whose addon cannot be told.
+    addonIcons = {},
     -- Each group of markers hides once the map is zoomed out past this stop (a key of
     -- Style.Map.ZOOM_STOPS): townsfolk, trainers and vendors past a town, dungeon entrances past
     -- a continent; flight paths, ports and other addons' icons never (their addons' own limits
@@ -130,6 +136,8 @@ local Module = ns:RegisterPart("Map", {
     -- The flight paths each character has been seen to know at flight masters, by "Name-Realm":
     -- a set of node IDs (Forever's world map does not say which are undiscovered).
     knownFlightPaths = {},
+    -- Set once the flight paths noted before 0.2.1 were dropped (PrepareSettings).
+    hasCleanFlightPaths = false,
   },
 })
 ns.map = Module
@@ -175,13 +183,51 @@ end
 -- Returns the most zoomed-out view (yards per pixel) a group of markers (a key of
 -- db.hideZoom) shows at, or math.huge when it never hides.
 function Module:GetZoomLimit(group)
-  local key = self.db.hideZoom[group]
+  return self:GetStopLimit(self.db.hideZoom[group])
+end
+
+-- Returns the yards per pixel of a zoom stop (a key of Style.Map.ZOOM_STOPS), or math.huge for
+-- the stop that never hides (and for a key that is none of them).
+function Module:GetStopLimit(key)
   for _, stop in ipairs(Style.Map.ZOOM_STOPS) do
     if stop.key == key then
       return stop.yardsPerPixel or math.huge
     end
   end
   return math.huge
+end
+
+-- Returns the zoom stop one addon's icons hide past: its own, else all other addons' icons'.
+-- name is the addon's (false or nil: an icon whose addon cannot be told).
+function Module:GetAddonHideZoom(name)
+  local own = name and self.db.addonIcons[name]
+  return own and own.hideZoom or self.db.hideZoom.addons
+end
+
+-- Returns the most zoomed-out view (yards per pixel) one addon's icons show at.
+function Module:GetAddonZoomLimit(name)
+  return self:GetStopLimit(self:GetAddonHideZoom(name))
+end
+
+-- Returns the size of one addon's icons, in percent of their own: its own setting, else all
+-- other addons' icons'.
+function Module:GetAddonIconScale(name)
+  local own = self.db.addonIcons[name]
+  return own and own.scale or self.db.addonIconScale
+end
+
+-- Sets one of an addon's own icon settings (field: "scale" or "hideZoom") and shows the map's
+-- icons again for it.
+function Module:SetAddonIconSetting(name, field, value)
+  local own = self.db.addonIcons[name]
+  if not own then
+    own = {}
+    self.db.addonIcons[name] = own
+  end
+  own[field] = value
+  -- Each HandyNotes note takes its size as it is listed.
+  ns.HandyNotes:Refresh()
+  ns.QueueSettingsRefresh()
 end
 
 -- Sets the zoom a group of markers hides past (a key of Style.Map.ZOOM_STOPS).
@@ -213,7 +259,7 @@ end
 
 -- Something else opened Blizzard's map through ToggleWorldMap (the minimap's zone button, the
 -- micro menu): close it and toggle ours. The quest log opens through ToggleQuestLog instead,
--- which this addon leaves alone. Where this map has nothing to show, Blizzard's stays.
+-- which QuestLog.lua takes over. Where this map has nothing to show, Blizzard's stays.
 -- When Blizzard's map last closed (GetTime, the same all through one frame).
 local blizzardMapHiddenAt
 
@@ -223,9 +269,7 @@ local function OnBlizzardMapToggled()
   if not IsOnAddonMap() or blizzardMapHiddenAt == GetTime() then
     return
   end
-  if WorldMapFrame:IsShown() then
-    HideUIPanel(WorldMapFrame)
-  end
+  ns:HideBlizzardMap()
   Module:ToggleWindow()
 end
 
@@ -241,9 +285,7 @@ local function OnBlizzardMapOpenedToWaypoint()
     ns:Debug("Map: a shared pin is off this map; Blizzard's map shows it")
     return
   end
-  if WorldMapFrame:IsShown() then
-    HideUIPanel(WorldMapFrame)
-  end
+  ns:HideBlizzardMap()
   Module:ShowAtlasPosition(x, y, Style.Map.WAYPOINT_LEVEL)
 end
 
@@ -262,6 +304,12 @@ end
 -- Brings settings saved by older versions up to date, in this profile (at login and after a
 -- profile change).
 function Module:PrepareSettings()
+  -- Flight paths a flight master showed as out of reach were once noted as known, but those are
+  -- mostly undiscovered ones: all are dropped once, and the next flight master notes them again.
+  if not self.global.hasCleanFlightPaths then
+    wipe(self.global.knownFlightPaths)
+    self.global.hasCleanFlightPaths = true
+  end
   -- Undiscovered flight paths briefly had a toggle of their own; they share "flightPaths" now.
   self.db.legend.undiscoveredFlightPaths = nil
   -- Group members' icons were made smaller; a size never changed from the old default follows.

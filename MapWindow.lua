@@ -31,6 +31,8 @@ local TOGGLES = {
 }
 
 local window, mapFrame, renderer, arrow, arrowRing, seaTexture
+-- The drawings on the sea (Style.Map.SEA_ART), in its order.
+local seaArt = {}
 -- The facing the player arrow was last turned to.
 local shownFacing
 -- The pulses landing on a place picked in the search: the ring, its animation, the place (atlas
@@ -118,7 +120,7 @@ local isWorldChosen, wasInInstance = false, false
 -- The dungeon entrance whose map was opened from the world map, and the way back out of the
 -- instance view (defined further down).
 local browsedEntrance
-local LeaveInstanceView
+local ExitInstanceView
 local resortElapsed = 0
 local UpdateCaveView
 local ShowToggleState
@@ -400,6 +402,14 @@ local function Redraw(isOpening)
   local deadline = debugprofilestop()
     + (isOpening and metrics.OPENING_BUDGET_MS or metrics.FRAME_BUDGET_MS)
   Tiles:Draw(renderer, camX, camY, yardsPerPixel, GetView(), width, height, deadline)
+  local showsSeaArt = Module.db.showSeaArt
+  for index, art in ipairs(metrics.SEA_ART) do
+    local texture = seaArt[index]
+    texture:SetShown(showsSeaArt)
+    texture:SetSize(art[4] / yardsPerPixel, art[4] / yardsPerPixel)
+    texture:SetPoint("CENTER", mapFrame, "TOPLEFT", width / 2 + (art[2] - camX) / yardsPerPixel,
+      -(height / 2 + (art[3] - camY) / yardsPerPixel))
+  end
   if not isOpening then
     -- The icons' own share, however long the tiles took (Style.Map.POINT_BUDGET_MS).
     deadline = max(deadline, debugprofilestop() + metrics.POINT_BUDGET_MS)
@@ -430,6 +440,9 @@ local function UpdateSeaDim()
     end
   end
   seaTexture:SetVertexColor(dim, dim, dim)
+  for _, texture in ipairs(seaArt) do
+    texture:SetVertexColor(dim, dim, dim)
+  end
 end
 
 -- Shows caves out to the zoom the cave distance setting allows (caveZoomPercent).
@@ -609,7 +622,6 @@ local function FlyTo(x, y, zoom, onArrive)
     flyLength = flyDistance / w0
   elseif travelStyle == "snap" or flyDistance < yardsPerPixel then
     -- Less than a pixel away (or a snap): a zoom on the spot.
-    -- Less than a pixel away: a zoom on the spot.
     flyR0 = nil
     flyLength = math.log(w1 / w0) / rho
   else
@@ -889,9 +901,8 @@ local function ShowPlace(place, onArrive)
     onArrive)
 end
 
--- A place picked in the search (Enter or a click): shows it, and lands placePulseCount pulses on
--- it so the eye finds it.
--- Leaves the instance view for the world map, which then stays while in the instance.
+-- Leaves the instance view for the world map, which then stays while in the instance (a search
+-- or another module asked for a spot on the world map).
 local function LeaveInstanceView()
   if isInstanceMode then
     isWorldChosen = Instance:IsAvailable()
@@ -900,6 +911,8 @@ local function LeaveInstanceView()
   end
 end
 
+-- A place picked in the search (Enter or a click): shows it, and lands placePulseCount pulses on
+-- it so the eye finds it.
 local function ShowSearchedPlace(place)
   -- Found from the instance view: out to the world map.
   LeaveInstanceView()
@@ -978,7 +991,7 @@ local function FinishOpeningOverlays()
   -- Other addons' icons appear now, not in the opening: see Pins:SetShown.
   Pins:SetShown(true)
   local questLog = ns.questLog
-  if questLog.window and questLog.window:IsShown() then
+  if questLog.db.dockBesideMap and questLog.window and questLog.window:IsShown() then
     questLog:OpenMapPanel(Module)
   end
   ns:Debug(("Map: filled in its overlays on the next frame in %.1f ms"):format(
@@ -1024,6 +1037,11 @@ function FinishOpening()
   if isInInstance and not hasFocus then
     -- Switching to the instance view shows it; already on it, it shows again for this instance.
     if isInstanceMode then
+      -- A dungeon opened from the world map before the window closed is not this instance.
+      if Instance:IsBrowsing() then
+        Instance:Hide()
+        browsedEntrance = nil
+      end
       Instance:Show()
     else
       SetInstanceMode(true)
@@ -1265,6 +1283,14 @@ local function CreateMapWindow()
   seaTexture = mapFrame:CreateTexture(nil, "BACKGROUND")
   seaTexture:SetAllPoints()
   seaTexture:SetColorTexture(unpack(Style.Map.SEA_COLOR))
+  -- Over the tiles (a continent's coarse tiles reach far out to sea), under every icon.
+  local seaArtFrame = CreateFrame("Frame", nil, mapFrame)
+  seaArtFrame:SetAllPoints()
+  seaArtFrame:SetFrameLevel(mapFrame:GetFrameLevel() + Style.Map.FRAME_LEVELS.GATHER_NODES)
+  for index, art in ipairs(Style.Map.SEA_ART) do
+    seaArt[index] = seaArtFrame:CreateTexture(nil, "BACKGROUND")
+    seaArt[index]:SetTexture(Style.Map.SEA_ART_PATH .. art[1])
+  end
   UpdateSeaDim()
   renderer = Tiles:Create(mapFrame, true)
   ApplyCaveZoom()
@@ -1348,7 +1374,7 @@ local function CreateMapWindow()
   Coordinates:Create(mapFrame)
   Instance:Create(mapFrame)
   ApplyBrightness()
-  Instance:SetOnExit(LeaveInstanceView)
+  Instance:SetOnExit(ExitInstanceView)
   -- A drag in the instance view stops following, as on the world map.
   Instance:SetOnFollowStop(function()
     SetFollowing(false)
@@ -1380,7 +1406,14 @@ function Module:OpenWindow()
   local start = debugprofilestop()
   local isFirst = not window
   if isFirst then
-    CreateMapWindow()
+    ns:LoadBlizzardMap()
+    -- A window that failed part-built is dropped, so the next opening builds it again rather
+    -- than failing on the half of it for the rest of the session.
+    local isBuilt, problem = pcall(CreateMapWindow)
+    if not isBuilt then
+      window, Module.window = nil, nil
+      error(problem, 0)
+    end
   end
   for key, button in pairs(window.toggles) do
     ShowToggleState(button, self.db[key])
@@ -1468,7 +1501,7 @@ end
 -- A right-click on the instance view: out to the world map, on the dungeon's entrance (the one
 -- opened from the world map, else the player's own instance's, the shown wing's door). Inside an
 -- instance, the world map then stays.
-function LeaveInstanceView()
+function ExitInstanceView()
   local entrance = Instance:IsBrowsing() and browsedEntrance or nil
   if Instance:IsAvailable() then
     entrance = entrance or Places:GetDungeonEntrance(select(8, GetInstanceInfo()),

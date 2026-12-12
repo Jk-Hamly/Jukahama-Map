@@ -14,7 +14,7 @@ ns.RareScanner = RareScanner
 RareScanner.ADDON = "RareScanner"
 local MIXINS = { "RSEntityPinMixin", "RSGroupPinMixin" }
 -- Icons show up to this zoom (yards per pixel), as RareScanner shows them on zone maps.
-local MAX_YARDS_PER_PIXEL = 6
+local MAX_YARDS_PER_PIXEL = ns.Style.Map.ADDON_ZONE_MAX_YARDS_PER_PIXEL
 
 local layer
 -- uiMapID -> entity ID -> node, for every zone RareScanner placed icons on; and the zones whose
@@ -110,18 +110,24 @@ end
 
 -- Shows the copied icons in view when zoomed in to zone level, until deadline.
 function RareScanner:Draw(camX, camY, yardsPerPixel, width, height, deadline)
-  if not isHooked or ns.map.db.hiddenAddons[self.ADDON] then
+  if not isHooked then
     layer:Hide()
     return
   end
+  -- Before the hidden check: left dirty while hidden, IsPending would redraw the map each frame.
   if isDirty then
     Rebuild()
   end
-  local size = ns.Style.Map.RARE_NODE_SIZE * ns.map.db.addonIconScale / 100
+  if ns.map.db.hiddenAddons[self.ADDON] then
+    layer:Hide()
+    return
+  end
+  local size = ns.Style.Map.RARE_NODE_SIZE * ns.map:GetAddonIconScale(self.ADDON) / 100
   if size ~= layer.size then
     layer:SetSize(size)
   end
-  layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL, ns.map:GetZoomLimit("addons")))
+  layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL,
+    ns.map:GetAddonZoomLimit(self.ADDON)))
   layer:Draw(camX, camY, yardsPerPixel, width, height, deadline)
 end
 

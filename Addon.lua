@@ -141,14 +141,13 @@ local Combat = {}
 ns.Combat = Combat
 local combatQueue, isQueued = {}, {}
 
--- Runs everything that was deferred during combat.
+-- Runs everything that was deferred during combat. The queue is emptied first, so a function
+-- that fails takes this run's rest with it but nothing stays stuck in the queue for the next.
 local function RunCombatQueue()
-  local count = #combatQueue
-  for i = 1, count do
-    local fn = combatQueue[i]
-    combatQueue[i] = nil
-    isQueued[fn] = nil
-    fn()
+  local queue = combatQueue
+  combatQueue, isQueued = {}, {}
+  for i = 1, #queue do
+    queue[i]()
   end
 end
 
@@ -161,6 +160,37 @@ function Combat:Queue(fn)
   if not isQueued[fn] then
     isQueued[fn] = true
     combatQueue[#combatQueue + 1] = fn
+  end
+end
+
+-- Blizzard's world map, which also holds its quest log.
+local BLIZZARD_MAP_ADDON = "Blizzard_WorldMap"
+
+-- Loads Blizzard's map if the game has not yet: the map window hooks its frame, and the quest
+-- log's menus call its functions.
+-- UNVERIFIED: that Blizzard_WorldMap can be unloaded at login on this client at all; check with
+-- /dump C_AddOns.IsAddOnLoaded("Blizzard_WorldMap") right after logging in.
+function ns:LoadBlizzardMap()
+  if not C_AddOns.IsAddOnLoaded(BLIZZARD_MAP_ADDON) then
+    C_AddOns.LoadAddOn(BLIZZARD_MAP_ADDON)
+  end
+end
+
+local function HideBlizzardMapNow()
+  if WorldMapFrame:IsShown() then
+    HideUIPanel(WorldMapFrame)
+  end
+end
+
+-- Closes Blizzard's map (something opened it, and this addon's window opens instead). Where the
+-- game protects its frame in combat, it closes once combat ends.
+-- UNVERIFIED: whether WorldMapFrame is protected on this client; check with
+-- /dump WorldMapFrame:IsProtected() in combat.
+function ns:HideBlizzardMap()
+  if InCombatLockdown() and WorldMapFrame:IsProtected() then
+    Combat:Queue(HideBlizzardMapNow)
+  else
+    HideBlizzardMapNow()
   end
 end
 

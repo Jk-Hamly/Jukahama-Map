@@ -31,7 +31,7 @@ local function ShowView()
   backButton:SetShown(isDetails)
   local gap = ns.Style.Spellbook.HEADING_GAP
   content:SetPoint("TOPLEFT", headingLine, "BOTTOMLEFT", 0,
-    -gap - (isDetails and ns.Style.QuestLog.MAP_PANEL_BAR_HEIGHT or 0))
+    -gap - (isDetails and ns.Style.DockedPage.BAR_HEIGHT or 0))
 end
 
 -- Moves the list and details into the panel, each filling it, the details on the page itself.
@@ -80,32 +80,20 @@ end
 -- or details under that.
 local function CreatePanel()
   local Style = ns.Style
-  local metrics = Style.QuestLog
-  panel = CreateFrame("Frame", nil, UIParent)
-  panel:SetWidth(metrics.MAP_PANEL_WIDTH)
-  -- Catches the pointer, so clicks on the panel do not reach what lies under it.
-  panel:EnableMouse(true)
-  panel:Hide()
-  local area = Style:CreateSpellbookPage(panel)
-  local _
-  _, headingLine = Style:AddSpellbookHeading(area, L["Quest Log"])
-  -- Blizzard's buttons play their own sounds; the close button hides the panel (its parent).
-  local close = CreateFrame("Button", nil, panel, Style.Templates.CLOSE_BUTTON)
-  close:SetPoint("TOPRIGHT", metrics.MAP_PANEL_CLOSE_OFFSET[1], metrics.MAP_PANEL_CLOSE_OFFSET[2])
-  -- Blizzard's close button asks this before hiding the panel: the map slides it in instead.
-  panel.onCloseCallback = function()
+  local area
+  -- Blizzard's close button asks this before hiding the panel: the map slides it in instead
+  -- while its window is open.
+  panel, area, backButton = Style:CreateDockedPage(function()
     local map = Module:GetShownMap()
-    if map and map.ClosePanel then
+    if map then
       map:ClosePanel(panel)
       return false
     end
     return true
-  end
-  backButton = CreateFrame("Button", nil, area, Style.Templates.BUTTON)
-  backButton:SetSize(metrics.BACK_BUTTON_WIDTH, Style.Toolbar.SEARCH_HEIGHT)
+  end, OnBackClick)
+  local _
+  _, headingLine = Style:AddSpellbookHeading(area, L["Quest Log"])
   backButton:SetPoint("TOPLEFT", headingLine, "BOTTOMLEFT", 0, -Style.Spellbook.HEADING_GAP)
-  backButton:SetText(L["Back"])
-  backButton:SetScript("OnClick", OnBackClick)
   content = CreateFrame("Frame", nil, area)
   content:SetPoint("TOPLEFT", headingLine, "BOTTOMLEFT", 0, -Style.Spellbook.HEADING_GAP)
   content:SetPoint("BOTTOMRIGHT")
@@ -113,6 +101,12 @@ local function CreatePanel()
   panel:SetScript("OnHide", OnPanelHide)
   -- Opens and closes with the quest log window's sounds.
   Style:AddWindowSounds(panel, "QUEST_LOG")
+end
+
+-- Returns the map the log opens beside: the map while its window is open and the log is set to
+-- dock beside it, else nil (the log opens in its own window).
+function Module:GetDockMap()
+  return self.db.dockBesideMap and self:GetShownMap() or nil
 end
 
 -- Returns the map while its window is open, else nil.
@@ -162,11 +156,7 @@ end
 function Module:ToggleMapPanel(map)
   if panel and panel:IsShown() and not map:IsPanelClosing(panel) then
     -- The map slides it back in under itself before it hides.
-    if map.ClosePanel then
-      map:ClosePanel(panel)
-    else
-      panel:Hide()
-    end
+    map:ClosePanel(panel)
     return false
   end
   self:OpenMapPanel(map)

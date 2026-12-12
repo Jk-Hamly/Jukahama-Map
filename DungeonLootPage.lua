@@ -11,8 +11,6 @@ local GameTooltip = GameTooltip
 local LootPage = {}
 ns.LootPage = LootPage
 
--- The module whose map draws the entrance card.
-
 -- Bosses the map data names otherwise than the loot data (lower case): the map's name -> the
 -- journal's, for the map's boss markers that open a page on their boss.
 local MAP_BOSS_NAMES = {
@@ -65,21 +63,24 @@ local function BuildLootEntries(instance, hasCard)
   if hasCard then
     entries[1] = { isCard = true }
   end
+  local showRares = ns.dungeons.db.showRares
   for _, boss in ipairs(instance.bosses) do
-    entries[#entries + 1] = { boss = boss.name, portrait = boss.portrait, rare = boss.rare }
-    local count, shown = 0, 0
-    for itemID, chance in boss.loot:gmatch("(%d+):([%d%.]+)") do
-      count = count + 1
-      itemID = tonumber(itemID)
-      if IsItemShown(itemID) then
-        shown = shown + 1
-        entries[#entries + 1] = { itemID = itemID, chance = tonumber(chance) }
+    if showRares or not boss.rare then
+      entries[#entries + 1] = { boss = boss.name, portrait = boss.portrait, rare = boss.rare }
+      local count, shown = 0, 0
+      for itemID, chance in boss.loot:gmatch("(%d+):([%d%.]+)") do
+        count = count + 1
+        itemID = tonumber(itemID)
+        if IsItemShown(itemID) then
+          shown = shown + 1
+          entries[#entries + 1] = { itemID = itemID, chance = tonumber(chance) }
+        end
       end
-    end
-    if count == 0 then
-      entries[#entries + 1] = { note = L["No drops of its own recorded."], owner = boss.name }
-    elseif shown == 0 then
-      entries[#entries + 1] = { note = L["No drops match the filter."], owner = boss.name }
+      if count == 0 then
+        entries[#entries + 1] = { note = L["No drops of its own recorded."], owner = boss.name }
+      elseif shown == 0 then
+        entries[#entries + 1] = { note = L["No drops match the filter."], owner = boss.name }
+      end
     end
   end
   return entries
@@ -428,8 +429,11 @@ local function InitLootRow(row, entry, waiting)
     waiting[itemID] = true
     C_Item.RequestLoadItemDataByID(itemID)
   end
-  local chance = entry.chance > 0 and L["%s%% drop chance"]:format(entry.chance)
-    or L["Drop chance unknown"]
+  local chance = ""
+  if ns.dungeons.db.showDropChance then
+    chance = entry.chance > 0 and L["%s%% drop chance"]:format(entry.chance)
+      or L["Drop chance unknown"]
+  end
   Style:SetSpellbookEntry(row, C_Item.GetItemIconByID(itemID),
     name or (failed[itemID] and L["Unknown item"]) or L["Loading..."], chance, true)
   row.icon:Show()
@@ -643,11 +647,11 @@ function LootPage:SetItemListener(listener)
   itemListener = listener
 end
 
--- Builds a loot page in area (a spellbook page's writing area): its heading (title when given,
--- else the instance's name), entrance card and scrolling list. Returns the page.
-function LootPage:Create(area, title)
+-- Builds a loot page in area (a spellbook page's writing area): its heading (the instance's
+-- name), entrance card and scrolling list. Returns the page.
+function LootPage:Create(area)
   local Look = ns.Style.Dungeons
-  local page = setmetatable({ area = area, title = title, waiting = {}, isRedrawQueued = false },
+  local page = setmetatable({ area = area, waiting = {}, isRedrawQueued = false },
     { __index = LootPage })
   page.redraw = function()
     Redraw(page)
@@ -711,7 +715,7 @@ end
 -- header, and that row pulses softly; with neither, or neither found, the list starts at the top.
 function LootPage:ShowInstance(instance, bossName, itemID)
   wipe(self.waiting)
-  self.heading:SetText(self.title or instance.name)
+  self.heading:SetText(instance.name)
   self.instance, self.hasCard = instance, ShowEntrance(self, instance)
   self.filter:Show()
   local entries = BuildLootEntries(instance, self.hasCard)
@@ -733,6 +737,16 @@ function LootPage:ShowInstance(instance, bossName, itemID)
         tostring(bossName or itemID), instance.name))
     end
     self.list:ScrollToBegin()
+  end
+end
+
+-- Shows the page's instance again after the page was hidden (another tab was up): hiding took
+-- the Filter menu away and stopped following item data, so the menu comes back and the rows are
+-- made again, for the filter as it is now, keeping the list's place.
+function LootPage:ShowAgain()
+  if self.instance then
+    self.filter:Show()
+    Style:SetListEntries(self.list, BuildLootEntries(self.instance, self.hasCard))
   end
 end
 

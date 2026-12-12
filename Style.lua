@@ -14,8 +14,6 @@ Style.Templates = {
   LIST = "WowScrollBoxList",
   -- Forever's own Camelot panels use the minimal bar for their scrolling lists.
   SCROLL_BAR = "MinimalScrollBar",
-  -- Blizzard's tabs along the bottom edge of a panel, as on the merchant frame.
-  TAB = "PanelTabButtonTemplate",
   SEARCH_BOX = "SearchBoxTemplate",
   -- A plain scrolling area with Blizzard's scroll bar, for text that runs long (quest details).
   SCROLL_FRAME = "ScrollFrameTemplate",
@@ -24,42 +22,23 @@ Style.Templates = {
   DROPDOWN = "WowStyle1DropdownTemplate",
   -- The settings panel's slider with arrow steppers either side.
   SLIDER = "MinimalSliderWithSteppersTemplate",
-  -- The Auction House's clickable column headers.
-  COLUMN_HEADER = "ColumnDisplayButtonShortTemplate",
-  -- The Professions window's skill bar, themed to each profession.
-  PROFESSION_RANK_BAR = "ProfessionsRankBarTemplate",
-  -- Blizzard's small edit box that takes digits only, and its plain text one.
-  NUMBER_BOX = "NumericInputBoxTemplate",
+  -- Blizzard's plain text edit box.
   EDIT_BOX = "InputBoxTemplate",
-  -- A nine-slice border, and the inset look Blizzard's panels give their lists.
-  NINE_SLICE = "NineSlicePanelTemplate",
-  INSET_LAYOUT = "InsetFrameTemplate",
   -- Blizzard's red X that hides its parent when clicked.
   CLOSE_BUTTON = "UIPanelCloseButton",
-  -- Blizzard's square refresh button, and the spinner its lists show while they load.
-  REFRESH_BUTTON = "RefreshButtonTemplate",
-  SPINNER = "SpinnerTemplate",
-  -- The auction house's own category buttons, styled by AuctionHouseFilterButton_SetUp.
-  AUCTION_CATEGORY_BUTTON = "AuctionCategoryButtonTemplate",
 }
 
 Style.Fonts = {
   HEADING = "GameFontNormalLarge",
-  -- The large "Searching" over a list while it loads, as on Blizzard's auction house.
-  HUGE = "GameFontNormalHuge4",
   HEADER = "GameFontNormal",
   BODY = "GameFontHighlight",
   SMALL = "GameFontHighlightSmall",
   MUTED = "GameFontDisable",
-  -- Outlined numbers over an icon, as on Blizzard's bag and item buttons.
-  COUNT = "NumberFontNormal",
 }
 
 Style.Colors = {
   -- AARRGGBB, for the "|c" chat escape in front of the addon's messages.
   CHAT_PREFIX = "ff33ccff",
-  -- AARRGGBB, for "|c" escapes on dark panels: failed, unaffordable or not met.
-  FAILURE_HEX = "ffff4040",
   -- AARRGGBB, for "|c" escapes on dark panels: done or no longer relevant, such as learned.
   MUTED_HEX = "ff808080",
   -- AARRGGBB, for "|c" escapes naming something in running text on dark panels (a credit's
@@ -68,8 +47,6 @@ Style.Colors = {
 }
 
 Style.Atlases = {
-  -- Blizzard's auction house checkmark, beside the price of an item the player has listed.
-  OWNED_AUCTION = "auctionhouse-icon-checkmark",
   -- Blizzard's cave map marker, on the map's "Caves and mines" button.
   CAVES_ICON = "ui-eventpoi-cave",
   -- Blizzard's group finder person, on the map's "Center on me" button.
@@ -86,14 +63,6 @@ Style.Atlases = {
   -- every clickable list row and grid tile (Style:SetUpRowHighlight).
   ROW_HIGHLIGHT = "auctionhouse-ui-row-highlight",
   ROW_SELECTED = "auctionhouse-ui-row-select",
-  -- A plain checkmark, as in Blizzard's own lists.
-  CHECKMARK = "common-icon-checkmark",
-  -- Blizzard's merchant action icons.
-  REPAIR = "spellicon-256x256-repair",
-  REPAIR_ALL = "spellicon-256x256-repairall",
-  REPAIR_ALL_GUILD = "spellicon-256x256-repairallguild",
-  SELL_JUNK = "spellicon-256x256-selljunk",
-  SORT_ARROW = "auctionhouse-ui-sortarrow",
   -- Blizzard's white raid blip, tinted by class for each group member on the map.
   GROUP_MEMBER = "WhiteCircle-RaidBlips",
   -- Blizzard's map pins: one of the player's own, and the active waypoint.
@@ -113,23 +82,12 @@ Style.Textures = {
   MINIMAP_HIGHLIGHT = 136477, -- interface/minimap/ui-minimap-zoombutton-highlight
   SETTINGS_ICON = 134063, -- interface/icons/inv_misc_gear_01
   BAG_ICON = 7349174, -- interface/icons/ui-hud-actionbar-bag, Blizzard's backpack button
-  DRAWER_ICON = 644388, -- interface/icons/inv_misc_lockboxghostiron
-  MENU_ICON = 939375, -- interface/icons/wow_store
-  CALENDAR_ICON = 1500878, -- interface/icons/inv_misc_scrollunrolled01b
-  TRACKING_ICON = 132327, -- interface/icons/ability_townwatch
   -- A white disc on clear; the bag button's fill ring sweeps it.
   ROUND_MASK = 130924, -- interface/characterframe/tempportraitalphamask
-  MERCHANT_ICON = 133784, -- interface/icons/inv_misc_coin_01
-  BUYBACK_ICON = 136417, -- interface/merchantframe/ui-buyback-icon
-  TRAINER_ICON = 133743, -- interface/icons/inv_misc_book_11
-  WORK_ORDERS_ICON = 134332, -- interface/icons/inv_misc_note_06
   PLAYER_ARROW = 136431, -- interface/minimap/minimaparrow
   -- The map's round buttons.
   -- The corpse marker: Blizzard's map draws it from this sheet, cut by Map.CORPSE_TEXCOORD.
   CORPSE = 136441, -- interface/minimap/poiicons
-  EMPTY_SLOT = 130766, -- interface/buttons/ui-emptyslot
-  SLOT_PUSHED = 130839, -- interface/buttons/ui-quickslot-depress
-  SLOT_HIGHLIGHT = 130718, -- interface/buttons/buttonhilight-square
 }
 
 -- The check box sounds Blizzard's lists play as an item is picked or ticked (ON), or unticked.
@@ -139,10 +97,6 @@ Style.ClickSounds = {
   -- A book's page turning (the spellbook's), as a page of the book-style panels changes
   -- for another (the quest log beside the map: its list and a quest's details).
   PAGE_TURN = SOUNDKIT.IG_ABILITY_PAGE_TURN,
-  -- A seal pressed onto a work order as it posts, as the seal lands: a housing charter being
-  -- signed, with a profession dialog's confirmation under it.
-  STAMP = SOUNDKIT.HOUSING_CHARTER_REQUEST_SIGN,
-  STAMP_CONFIRM = SOUNDKIT.UI_PROFESSION_QUALITY_DIALOG_CONFIRM,
   -- A map waypoint shared in chat (Shift-click), as Blizzard's map plays it.
   SHARE = SOUNDKIT.UI_MAP_WAYPOINT_CHAT_SHARE,
 }
@@ -179,27 +133,6 @@ Style.Window = {
   -- How far above its window the grip sits, over everything in the window (the map's controls
   -- are 120 levels up), so nothing ever covers it or takes its clicks.
   GRIP_LEVEL = 500,
-  -- Where the bottom strip's right end stops in a window with a grip: left of the grip (16px
-  -- wide, from Blizzard's PanelResizeButtonTemplate) with a 4px gap.
-  GRIP_CLEAR_OFFSET_X = -24,
-  -- First button's position in the bottom button bar, matching Blizzard's button frames.
-  BUTTON_BAR_OFFSET_X = 6,
-  BUTTON_BAR_OFFSET_Y = 4,
-  -- Where the button bar's right end (a browser window's money) stops, clear of the border.
-  BUTTON_BAR_RIGHT_OFFSET_X = -10,
-  -- A browser window's bottom strip, taller than Blizzard's 26px so its buttons, skill bar and
-  -- money have room.
-  BROWSER_BUTTON_BAR_HEIGHT = 36,
-  -- Where a Blizzard panel waits while a suite window stands in for it (Movers:StandInFor), and
-  -- the width it reports once that window is dragged, so other panels ignore it.
-  OFFSCREEN_OFFSET_X = -10000,
-  DETACHED_PANEL_WIDTH = 1,
-  -- The attic: the strip between the title bar and the inset, 36px tall (Blizzard's inset
-  -- sits 60px down with it, 24px without). Its left part is beside the portrait, so attic
-  -- bars start this far right of the inset's left edge, clear of the portrait's 60px.
-  ATTIC_HEIGHT = 36,
-  ATTIC_LEFT_OFFSET = 66,
-  ATTIC_RIGHT_OFFSET = -4,
 }
 
 Style.Layout = {
@@ -231,12 +164,11 @@ Style.Suggestions = {
 
 -- The spellbook look (Forever's spellbook: Blizzard's two-page parchment book, its ink, fonts and
 -- entry art), for windows written as a book (the dungeons and raids). Made with
--- Style:CreateSpellbookPages, CreateSpellbookText, AddSpellbookHeading and SetSpellbookEntry.
+-- Style:CreateSpellbookPage, CreateSpellbookText, AddSpellbookHeading and SetSpellbookEntry.
 Style.Spellbook = {
   -- The book's two halves: Blizzard's spellbook pages (atlases spellbook-page-left-c60 and
   -- -right-c60), cropped below the dark leather band across their tops (measured: the book's top
   -- rim starts at texel 51 of the 1024 files; the pages are texels 1-811 x 1-683).
-  PAGE_LEFT_FILE = 8116696, -- interface/spellbook/spellbookbackgroundpageleftc60
   PAGE_RIGHT_FILE = 8116698, -- interface/spellbook/spellbookbackgroundpagerightc60
   PAGE_TEXCOORD = { 1 / 1024, 811 / 1024, 51 / 1024, 683 / 1024 },
   -- Where a page's own content sits on its half of the book (inside the page art's edges).
@@ -293,7 +225,6 @@ Style.Options = {
   NAV_WIDTH = 180,
   NAV_ROW_HEIGHT = 26,
   NAV_TEXT_INSET = 12,
-  NAV_GROUP_GAP = 14,
   -- Each page's icon in the navigation column: its size, and the crop of an icon file's border
   -- (an atlas is drawn whole). The pages' icons, Blizzard atlases unless noted, checked by
   -- exporting them: the quest log's gear, the auctioneer's coins, the quest log's map scroll,
@@ -310,17 +241,13 @@ Style.Options = {
     -- The search results: the communities search glass (Style.Atlases.LEGEND_ICON).
     search = "communities-icon-searchmagnifyingglass",
     credits = "questlog-storylineicon",
-    auction = "auctioneer",
-    map = "questlog-tab-icon-maplegend",
-    -- The map's own icons (Style.Atlases): the tracked waypoint, a map pin, the group finder
-    -- person.
+    -- The map's own icons (Style.Atlases): the group finder person, the tracked waypoint, a map
+    -- pin, and the dungeons button's dungeon.
+    profile = "groupfinder-icon-friend",
     navigation = "Waypoint-MapPin-Tracked",
     icons = "Waypoint-MapPin-Untracked",
-    player = "groupfinder-icon-friend",
     questLog = "questnormal",
-    trainer = "profession",
-    vendor = "banker",
-    workOrders = "poi-workorders",
+    dungeons = "dungeon",
   },
   PAGE_INSET = 12,
   -- The addon's page in the game's Options (AddOns): its text's inset from the page's corner.
@@ -336,17 +263,11 @@ Style.Options = {
   TEXT_WIDTH = 540,
   DIVIDER_HEIGHT = 1,
   DIVIDER_COLOR = { 1, 0.82, 0, 0.3 },
-  EDIT_BOX_WIDTH = 200,
   -- How far Blizzard's text box art reaches left of the box (InputBoxVisualTemplate's left edge
   -- at x = -5): the box sits this far in, so its art lines up with the dropdowns above and below.
   EDIT_BOX_ART_INSET = 5,
   DROPDOWN_WIDTH = 200,
-  EXPORT_WIDTH = 560,
-  EXPORT_HEIGHT = 360,
-  EXPORT_LEVEL_OFFSET = 50,
   CONFIRM_SECONDS = 4,
-  MODULE_COLUMNS = { VERSION = 200, LOADED = 290, DEBUG = 360 },
-  CHECK_SIZE = 16,
   -- Step sliders (Options:AddStepSliders): the width of their names' column and of the sliders,
   -- wide enough that the step names over their stops stay apart, and the room under the names.
   STEP_LABEL_WIDTH = 150,
@@ -357,7 +278,6 @@ Style.Options = {
 Style.List = {
   -- Matches the height of Blizzard's list header art.
   ROW_HEIGHT = 22,
-  ITEM_INDENT = 16,
   -- The selected highlight's opacity, as on the Auction House's rows.
   SELECTED_ALPHA = 0.8,
 }
@@ -372,9 +292,6 @@ Style.Button = {
 
 Style.Checkbox = {
   SIZE = 26,
-  -- How far in from its frame Blizzard's check box art starts (UICheckButtonTemplate at this size,
-  -- measured on screen), so a box below can line up with it.
-  ART_INSET = 3,
 }
 
 Style.Toolbar = {
@@ -397,9 +314,22 @@ Style.Slider = {
   THUMB_WIDTH = 20,
 }
 
+-- A panel docked beside the map (the quest log, the dungeons and raids), on a spellbook page
+-- (Style:CreateDockedPage): its width (one of the spellbook's two pages), its close button in the
+-- page's top-right margin, and the bar its back button sits in, with the button's width.
+Style.DockedPage = {
+  WIDTH = 490,
+  CLOSE_OFFSET = { -12, -4 },
+  BAR_HEIGHT = 26,
+  BACK_BUTTON_WIDTH = 80,
+}
+
 -- The map window: its first size, what is drawn on it, its search panel
 -- floating over the map's top-left corner and its round buttons down the top-right corner.
 Style.Map = {
+  -- Other addons' zone icons (GatherMate2, HandyNotes, RareScanner, the icon libraries') show up
+  -- to this zoom (yards per pixel), as those addons show them on zone maps only.
+  ADDON_ZONE_MAX_YARDS_PER_PIXEL = 6,
   -- Zoomed in past this many yards per screen pixel, a MapGen level shows instead of the next,
   -- coarser one; levels not listed show up to 2x their own yards per pixel. Level 1 stays on
   -- past that, down to 33% size, as level 2 is 4x coarser.
@@ -485,6 +415,13 @@ Style.Map = {
   BRIGHTNESS_MAX = 100,
   -- The water behind the map's tiles, #3C607E as r, g, b (0-1).
   SEA_COLOR = { 0x3C / 255, 0x60 / 255, 0x7E / 255 },
+  -- The drawings on the open sea, as on an old chart: each one's art (a file in Media), its
+  -- middle (atlas yards east and south) and how many yards across it is. Both clear of land.
+  SEA_ART_PATH = "Interface/AddOns/Jukahama_Map/Media/",
+  SEA_ART = {
+    { "Map_Maelstrom", 33200, 17500, 9500 }, -- between the continents
+    { "Map_Compas", 27500, 26500, 7000 },    -- south-east of Kalimdor
+  },
   -- What draws over what, as frame levels above the map's own (its tiles sit at 1-2). Other
   -- addons' icons are brought into a band ADDON_ICON_BAND levels deep, keeping their own order,
   -- so the player, the group and the map's controls always draw over them.
@@ -757,14 +694,7 @@ Style.QuestLog = {
   CARD_HOVER_ALPHA = 0.12,
   -- Blizzard's quest text colours for its parchment (dark ink), which the details sit on.
   TEXT_MATERIAL = "Parchment",
-  -- The quest log docked beside the map, on a spellbook page as the dungeons' boss loot
-  -- beside it: its width (one of the journal's pages), its close button in the page's top-right
-  -- margin, and its top bar (the back button to the list) with the back button's width.
-  MAP_PANEL_WIDTH = 490,
-  MAP_PANEL_CLOSE_OFFSET = { -12, -4 },
-  MAP_PANEL_BAR_HEIGHT = 26,
-  BACK_BUTTON_WIDTH = 80,
-  -- On that page the list is written in a near-black ink (darker than the spellbook's, so it reads
+  -- On the page docked beside the map (Style.DockedPage) the list is written in a near-black ink (darker than the spellbook's, so it reads
   -- clearly over the parchment), and text has no shadow. A quest's level tag alone keeps its
   -- difficulty's colour, in inks of its own that stand out on parchment (Blizzard's are made for
   -- dark panels: its yellow vanishes on the page), by Enum.RelativeContentDifficulty: trivial
@@ -804,11 +734,9 @@ Style.RingButton = {
   RING_FILE = 8026708,
   RING_TEXCOORD = { 509 / 1024, 593 / 1024, 557 / 1024, 641 / 1024 },
   RING_SIZE = 40,
-  -- The dark disc (and a fill's) under the ring, a little wider than its hole (28 at this size),
-  -- so the ring covers their edge. An icon fills it all; one with a fill is smaller, cut round,
-  -- leaving a band of the fill showing between it and the ring.
+  -- The dark disc under the ring, a little wider than its hole (28 at this size), so the ring
+  -- covers its edge. An icon fills it all.
   FILL_SIZE = 30,
-  FILL_ICON_SIZE = 23,
   -- An atlas (a shape drawn on clear, such as the map's buttons' quest mark) is drawn this big in
   -- the disc, inside the ring's hole, rather than filling it as a square icon does.
   ATLAS_ICON_SIZE = 20,
@@ -837,16 +765,7 @@ Style.Dungeons = {
   -- at (the quest log card's, Style.QuestLog.CARD_LEVEL).
   CARD_HEIGHT = 120,
   CARD_MAP_LEVEL = 2,
-  -- The loot page that docks beside the map (a boss marker opens it): as wide as one of the
-  -- journal's two pages.
-  BOSS_PAGE_WIDTH = 490,
-  -- Its close button, in the page's top-right margin (off the page's top-right corner).
-  BOSS_PAGE_CLOSE_OFFSET = { -12, -4 },
-  -- The dungeons panel beside the map: the bar its back button sits in over an instance's loot,
-  -- and the button's width (the quest log beside the map's).
-  MAP_PANEL_BAR_HEIGHT = 26,
-  BACK_BUTTON_WIDTH = 80,
-  -- The side tabs beside an instance on that panel (gear, quests): their art (a 300 x 225
+  -- The side tabs beside an instance on the dungeons panel beside the map (gear, quests): their art (a 300 x 225
   -- drawing at the top left of a 512 x 256 file), their size, how far below the page's top the
   -- first sits and the gap under each, how far each stands out of the page (the selected one
   -- further), how fast they glide there (the share of the way left covered per second), and how
@@ -1360,24 +1279,6 @@ function Style:CreateEditBox(parent, width)
   return box
 end
 
--- Creates a scrolling box of many lines of text (Blizzard's scroll frame round a multi-line edit
--- box) filling parent; returns the scroll frame and the edit box. The text can be selected and
--- copied; Escape leaves it.
-function Style:CreateTextArea(parent)
-  local scrollFrame = CreateFrame("ScrollFrame", nil, parent, self.Templates.SCROLL_FRAME)
-  scrollFrame.ScrollBar:SetHideIfUnscrollable(true)
-  local box = CreateFrame("EditBox", nil, scrollFrame)
-  box:SetMultiLine(true)
-  box:SetAutoFocus(false)
-  box:SetFontObject(self.Fonts.SMALL)
-  box:SetScript("OnEscapePressed", box.ClearFocus)
-  scrollFrame:SetScrollChild(box)
-  scrollFrame:HookScript("OnSizeChanged", function(_, width)
-    box:SetWidth(math.max(1, width - self.Layout.SCROLLBAR_GAP))
-  end)
-  return scrollFrame, box
-end
-
 -- Creates Blizzard's dropdown button; fill it with dropdown:SetupMenu(generator).
 function Style:CreateDropdown(parent, width)
   local dropdown = CreateFrame("DropdownButton", nil, parent, self.Templates.DROPDOWN)
@@ -1459,13 +1360,12 @@ local function HideRingGlow(button)
 end
 
 -- Creates a round button on parent in the ring of Blizzard's day/night indicator
--- (Style.RingButton), every layer centred on the button: a dark disc; with hasFill, button.fill, a
--- Cooldown whose swipe can show a share of the disc (hidden until the feature uses it); the icon
--- (a file ID or an atlas, button.icon) cut round, a file filling the ring's inside (smaller round
--- a fill), an atlas smaller inside its hole; the ring; and, under the pointer, a round glow the
+-- (Style.RingButton), every layer centred on the button: a dark disc; the icon (a file ID or an
+-- atlas, button.icon) cut round, a file filling the ring's inside, an atlas smaller inside its
+-- hole; the ring; and, under the pointer, a round glow the
 -- ring's size (hooked on OnEnter and OnLeave: give the button its own with HookScript). Anything
 -- drawn over the icon goes on button.art, the frame holding it.
-local function CreateRingButton(self, parent, icon, hasFill, name)
+local function CreateRingButton(self, parent, icon, name)
   local metrics = self.RingButton
   local textures = self.Textures
   local button = CreateFrame("Button", name, parent)
@@ -1477,27 +1377,14 @@ local function CreateRingButton(self, parent, icon, hasFill, name)
   disc:SetSize(metrics.FILL_SIZE, metrics.FILL_SIZE)
   disc:SetPoint("CENTER")
 
-  if hasFill then
-    local fill = CreateFrame("Cooldown", nil, button)
-    fill:SetSize(metrics.FILL_SIZE, metrics.FILL_SIZE)
-    fill:SetPoint("CENTER")
-    fill:SetFrameLevel(button:GetFrameLevel() + 1)
-    fill:SetSwipeTexture(textures.ROUND_MASK)
-    fill:SetDrawEdge(false)
-    fill:SetDrawBling(false)
-    fill:SetHideCountdownNumbers(true)
-    fill:Hide()
-    button.fill = fill
-  end
-
-  -- Above any fill, so the icon and the ring cover all of it but the band between them.
+  -- Above the disc.
   local art = CreateFrame("Frame", nil, button)
   art:SetAllPoints()
   art:SetFrameLevel(button:GetFrameLevel() + 2)
   button.art = art
 
   local iconTexture = art:CreateTexture(nil, "ARTWORK")
-  local iconSize = hasFill and metrics.FILL_ICON_SIZE or metrics.FILL_SIZE
+  local iconSize = metrics.FILL_SIZE
   if type(icon) == "string" then
     iconTexture:SetAtlas(icon)
     iconSize = math.min(iconSize, metrics.ATLAS_ICON_SIZE)
@@ -1537,7 +1424,7 @@ end
 -- Creates a round icon button on parent in the rim buttons' ring art (see CreateRingButton); icon
 -- is an icon file or an atlas name, and its texture is button.icon. name is optional.
 function Style:CreateRoundButton(parent, icon, name)
-  return CreateRingButton(self, parent, icon, false, name)
+  return CreateRingButton(self, parent, icon, name)
 end
 
 -- Gives a font string the spellbook's ink: the game's own colour when it has one, else
@@ -1560,32 +1447,6 @@ function Style:CreateSpellbookText(parent, font)
   return text
 end
 
--- Lays the spellbook's two parchment pages under parent and returns the two areas inside them
--- that content is written in, left and right.
-function Style:CreateSpellbookPages(parent)
-  local book = self.Spellbook
-  local left = parent:CreateTexture(nil, "BACKGROUND")
-  left:SetTexture(book.PAGE_LEFT_FILE)
-  left:SetTexCoord(unpack(book.PAGE_TEXCOORD))
-  left:SetPoint("TOPLEFT")
-  left:SetPoint("BOTTOMRIGHT", parent, "BOTTOM")
-  local right = parent:CreateTexture(nil, "BACKGROUND")
-  right:SetTexture(book.PAGE_RIGHT_FILE)
-  right:SetTexCoord(unpack(book.PAGE_TEXCOORD))
-  right:SetPoint("TOPLEFT", parent, "TOP")
-  right:SetPoint("BOTTOMRIGHT")
-
-  local leftArea = CreateFrame("Frame", nil, parent)
-  leftArea:SetPoint("TOPLEFT", left, "TOPLEFT", book.PAGE_INSET_LEFT, -book.PAGE_INSET_TOP)
-  leftArea:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -book.PAGE_INSET_RIGHT,
-    book.PAGE_INSET_BOTTOM)
-  local rightArea = CreateFrame("Frame", nil, parent)
-  rightArea:SetPoint("TOPLEFT", right, "TOPLEFT", book.PAGE_INSET_RIGHT, -book.PAGE_INSET_TOP)
-  rightArea:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -book.PAGE_INSET_LEFT,
-    book.PAGE_INSET_BOTTOM)
-  return leftArea, rightArea
-end
-
 -- Lays one spellbook page (the book's right-hand page) over the whole of parent, behind its
 -- content, and returns the area inside its edges where a page's content goes.
 function Style:CreateSpellbookPage(parent)
@@ -1598,6 +1459,29 @@ function Style:CreateSpellbookPage(parent)
   area:SetPoint("TOPLEFT", book.PAGE_INSET_RIGHT, -book.PAGE_INSET_TOP)
   area:SetPoint("BOTTOMRIGHT", -book.PAGE_INSET_LEFT, book.PAGE_INSET_BOTTOM)
   return area
+end
+
+-- Builds a panel to dock beside the map (MapDock.lua), hidden: one spellbook page, Blizzard's
+-- close button in its margin, which asks onClose before hiding the panel (false: the map slides
+-- it in instead), and a Back button on the page (onBack), which the caller places. Returns the
+-- panel, the page's writing area and the back button.
+function Style:CreateDockedPage(onClose, onBack)
+  local metrics = self.DockedPage
+  local panel = CreateFrame("Frame", nil, UIParent)
+  panel:SetWidth(metrics.WIDTH)
+  -- Catches the pointer, so clicks on the panel do not reach what lies under it.
+  panel:EnableMouse(true)
+  panel:Hide()
+  local area = self:CreateSpellbookPage(panel)
+  -- Blizzard's buttons play their own sounds; the close button hides the panel (its parent).
+  local close = CreateFrame("Button", nil, panel, self.Templates.CLOSE_BUTTON)
+  close:SetPoint("TOPRIGHT", metrics.CLOSE_OFFSET[1], metrics.CLOSE_OFFSET[2])
+  panel.onCloseCallback = onClose
+  local backButton = CreateFrame("Button", nil, area, self.Templates.BUTTON)
+  backButton:SetSize(metrics.BACK_BUTTON_WIDTH, self.Toolbar.SEARCH_HEIGHT)
+  backButton:SetText(ns.L["Back"])
+  backButton:SetScript("OnClick", onBack)
+  return panel, area, backButton
 end
 
 -- Writes a spellbook heading at the top of area (or under below, another of its regions): the

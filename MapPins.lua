@@ -21,7 +21,7 @@ local LIBRARY = "HereBeDragons-Pins-2.0"
 -- The library's show flags (HBD_PINS_WORLDMAP_SHOW_*): an icon for one zone, its parent zone, its
 -- continent or the whole world. Each shows up to a zoom (yards per pixel) like that map's own.
 local SHOW_PARENT, SHOW_CONTINENT, SHOW_WORLD = 1, 2, 3
-local ZONE_MAX_YARDS_PER_PIXEL = 6
+local ZONE_MAX_YARDS_PER_PIXEL = ns.Style.Map.ADDON_ZONE_MAX_YARDS_PER_PIXEL
 local PARENT_MAX_YARDS_PER_PIXEL = 12
 local CONTINENT_MAX_YARDS_PER_PIXEL = 30
 -- Icons are grouped in squares this many yards wide, so only those near the view are moved.
@@ -61,8 +61,9 @@ local bucketDistance = {}
 -- Icons whose library entry changed and are yet to be taken over, moved or given back.
 local pending = {}
 local drawnYardsPerPixel
--- The most zoomed-out view any addon's icon shows at (the options' limit for addons' icons).
-local addonZoomLimit = math.huge
+-- The most zoomed-out view each addon's icons show at (the options' limits), by addon (false:
+-- an icon whose addon cannot be told), looked up once each until the settings change.
+local addonZoomLimits = {}
 -- Icons whose SetParent is hooked, and true while this map itself moves an icon.
 local hookedIcons = {}
 local isMovingIcon = false
@@ -213,6 +214,17 @@ local function GetBucket(x, y)
   return max(0, floor(x / BUCKET_YARDS)), max(0, floor(y / BUCKET_YARDS))
 end
 
+-- Returns the most zoomed-out view an addon's icons show at.
+local function GetAddonZoomLimit(addon)
+  addon = addon or false
+  local limit = addonZoomLimits[addon]
+  if not limit then
+    limit = ns.map:GetAddonZoomLimit(addon)
+    addonZoomLimits[addon] = limit
+  end
+  return limit
+end
+
 -- Shows an icon at its spot if it is near the view and the zoom allows it, else hides it; either
 -- way it fades, at its addon's own alpha. Icons the library took back for Blizzard's map are left
 -- alone.
@@ -221,7 +233,7 @@ local function UpdateIcon(icon, info, isNear)
     return
   end
   local isShown = isNear and drawnYardsPerPixel <= info.maxYardsPerPixel
-    and drawnYardsPerPixel <= addonZoomLimit
+    and drawnYardsPerPixel <= GetAddonZoomLimit(info.addon)
     and not ns.map.db.hiddenAddons[info.addon]
   -- An icon fading out (or starting to) stays on its spot for the zoom too, rather than sliding
   -- away.
@@ -503,6 +515,7 @@ end
 
 -- Shows or hides each addon's icons as the legend's filters say.
 function Pins:ApplySettings()
+  wipe(addonZoomLimits)
   for icon, info in pairs(infos) do
     UpdateIcon(icon, info, nearBuckets[info.bucket])
   end
@@ -545,7 +558,8 @@ end
 -- layer, so panning moves only the layer; a zoom moves the icons near the view, middle first, as
 -- zoomed far out, addons such as Questie show thousands of icons.
 function Pins:Draw(camX, camY, yardsPerPixel, width, height, deadline)
-  if not next(entries) and not next(infos) then
+  -- Changed icons wait even with none known: one added and removed before it was drawn.
+  if not next(entries) and not next(infos) and not next(pending) then
     return
   end
   layer:ClearAllPoints()
@@ -553,7 +567,6 @@ function Pins:Draw(camX, camY, yardsPerPixel, width, height, deadline)
     -(height / 2 - camY / yardsPerPixel))
   local isZoomChanged = yardsPerPixel ~= drawnYardsPerPixel
   drawnYardsPerPixel = yardsPerPixel
-  addonZoomLimit = ns.map:GetZoomLimit("addons")
 
   -- The buckets touching the view, and one more all round.
   local halfWidth, halfHeight = width / 2 * yardsPerPixel, height / 2 * yardsPerPixel

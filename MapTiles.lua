@@ -10,14 +10,16 @@ local GetTime = GetTime
 -- Each map's tiles at one level sit on a canvas frame at fixed spots in that level's pixels, so
 -- panning moves one canvas and zooming rescales it; textures are only made or released as tiles
 -- enter or leave the view.
--- A new level fades in over the previous one once its tiles have loaded. The caves (a layer that
+-- A new level fades in over the previous one once its tiles have loaded; a level already loaded
+-- (the coarser one, zooming out) takes over at once under the one left, which fades out. The caves (a layer that
 -- is not opaque) show only zoomed in to the renderer's cave limit (Tiles:SetCaveLimit, by default
 -- Style.Map.CAVE_MAX_YARDS_PER_PIXEL), fading in and out as the zoom crosses it, and each cave
 -- tile fades in as it loads.
 local Tiles = {}
 ns.Tiles = Tiles
--- Seconds a new detail level takes to fade in over the one it replaces.
-local FADE_SECONDS = 0.15
+-- Seconds a new detail level takes to fade in over the one it replaces, or the one left to fade
+-- out over a level already loaded.
+local FADE_SECONDS = 0.3
 -- Tiles out of view are kept this many tiles beyond the edge before they are released.
 local KEEP_MARGIN = 1
 -- Frame levels above the map: the coarsest level (under everything), the next coarser level
@@ -215,8 +217,9 @@ local function RetireCanvas(canvas)
   canvas.isReady = false
 end
 
--- Switches a map to the canvas for level. The canvas left behind stays as a backdrop, drawn
--- below, until the new one has loaded and faded in, so a level change never shows bare sea.
+-- Switches a map to the canvas for level. The canvas left behind stays as a backdrop until the
+-- change is over, so a level change never shows bare sea: drawn below a new canvas, which fades
+-- in once loaded; drawn above one already loaded, and fading out over it (UpdateFade).
 local function SwitchLevel(renderer, mapState, map, level)
   local canvas = GetCanvas(renderer, map, level)
   local current, backdrop = mapState.current, mapState.backdrop
@@ -236,11 +239,20 @@ local function SwitchLevel(renderer, mapState, map, level)
   mapState.current, mapState.backdrop = canvas, backdrop
 
   local parentLevel = renderer.parent:GetFrameLevel()
+  local isFadingOut = canvas.isReady and backdrop ~= nil
   if backdrop then
-    backdrop:SetFrameLevel(parentLevel + BACKDROP_FRAME_LEVEL)
+    backdrop:SetFrameLevel(parentLevel
+      + (isFadingOut and CURRENT_FRAME_LEVEL or BACKDROP_FRAME_LEVEL))
+    if not isFadingOut then
+      -- Left half faded by a change it cut short: whole again under the new canvas.
+      backdrop:SetAlpha(1)
+    end
   end
-  canvas:SetFrameLevel(parentLevel + CURRENT_FRAME_LEVEL)
+  canvas:SetFrameLevel(parentLevel
+    + (isFadingOut and BACKDROP_FRAME_LEVEL or CURRENT_FRAME_LEVEL))
   canvas.fadeStart = nil
+  -- The fades' steps are counted from the next draw.
+  mapState.fadedAt = nil
   if not canvas.isReady then
     -- With nothing below to cover for it, a canvas shows its tiles as they arrive.
     canvas:SetAlpha((backdrop or mapState.base or mapState.floor) and 0 or 1)
@@ -304,17 +316,35 @@ local function PlaceCanvas(canvas, camX, camY, yardsPerPixel, width, height)
 end
 
 -- Fades a filled canvas in over its backdrop once its textures have loaded, then drops the
--- backdrop. Returns true while that is still under way.
+-- backdrop; over a canvas already loaded, fades the backdrop out instead. Returns true while
+-- either is still under way.
 local function UpdateFade(mapState, now)
   local canvas, backdrop = mapState.current, mapState.backdrop
   local below = backdrop or mapState.base or mapState.floor
+  -- How much of a fade the time since the last draw is worth.
+  local step = (now - (mapState.fadedAt or now)) / FADE_SECONDS
+  mapState.fadedAt = now
   if canvas.isReady then
-    -- Zooming back to the backdrop's level makes a ready canvas current over another one.
-    if backdrop then
-      RetireCanvas(backdrop)
-      mapState.backdrop = nil
+    -- A loaded canvas made current (zooming out, or back to a level just left): the level left
+    -- fades out over it, and it fades back in if it was itself cut short fading out.
+    local isFading = false
+    local alpha = canvas:GetAlpha()
+    if alpha < 1 then
+      alpha = math.min(1, alpha + step)
+      canvas:SetAlpha(alpha)
+      isFading = alpha < 1
     end
-    return false
+    if backdrop then
+      local backdropAlpha = backdrop:GetAlpha() - step
+      if backdropAlpha > 0 then
+        backdrop:SetAlpha(backdropAlpha)
+        isFading = true
+      else
+        RetireCanvas(backdrop)
+        mapState.backdrop = nil
+      end
+    end
+    return isFading
   end
   if not canvas.isFilled then
     return true

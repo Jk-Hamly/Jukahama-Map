@@ -13,14 +13,13 @@ ns.HandyNotes = HandyNotesNotes
 
 HandyNotesNotes.ADDON = "HandyNotes"
 -- Notes show up to this zoom (yards per pixel), as HandyNotes shows them on zone maps.
-local MAX_YARDS_PER_PIXEL = 6
+local MAX_YARDS_PER_PIXEL = ns.Style.Map.ADDON_ZONE_MAX_YARDS_PER_PIXEL
 
 local layer
--- The listing under way (a task, ListAll) and the buckets it fills; isDirty until it starts.
-local listing, newBuckets
+-- The listing under way (a task, ListAll); isDirty until it starts.
+local listing
 local isDirty = true
 local isHooked = false
-local corner
 
 -- HandyNotes or a plugin changed its notes: list them again.
 local function MarkDirty()
@@ -44,13 +43,6 @@ local function GetHandyNotes()
   return handyNotes
 end
 
--- Returns the atlas point of a zone's 0-1 point (x, y), or nil off this map.
-local function GetAtlasPoint(uiMapID, x, y)
-  corner = corner or CreateVector2D(0, 0)
-  corner:SetXY(x, y)
-  return ns.Data:GetMapPositionAtlas(uiMapID, corner)
-end
-
 -- Sets a node's look from a plugin's icon: a texture (path or file ID), or a table with its
 -- texture coordinates and colour.
 local function SetLook(node, icon)
@@ -68,16 +60,17 @@ end
 -- Adds one zone's nodes from every enabled plugin to the buckets being filled. Plugins without
 -- GetNodes2 (the old mapFile interface) are left out. Nodes a plugin gives for another map (a
 -- continent lists its zones' nodes) are left to that map's own turn, so none shows twice.
-local function AskZone(handyNotes, uiMapID)
+local function AskZone(handyNotes, uiMapID, buckets)
   local profile = handyNotes.db.profile
   local scale, alpha = profile.icon_scale or 1, profile.icon_alpha or 1
-  local size = ns.Style.Map.HANDYNOTES_NODE_SIZE * ns.map.db.addonIconScale / 100
+  local size = ns.Style.Map.HANDYNOTES_NODE_SIZE
+    * ns.map:GetAddonIconScale(HandyNotesNotes.ADDON) / 100
   for pluginName, handler in pairs(handyNotes.plugins) do
     if profile.enabledPlugins[pluginName] and type(handler.GetNodes2) == "function" then
       for coord, nodeMapID, icon, nodeScale, nodeAlpha in handler:GetNodes2(uiMapID, false) do
         local x, y
         if (nodeMapID or uiMapID) == uiMapID and icon then
-          x, y = GetAtlasPoint(uiMapID, handyNotes:getXY(coord))
+          x, y = ns.PointLayer:GetZonePoint(uiMapID, handyNotes:getXY(coord))
         end
         if x then
           local node = { x = x, y = y, handler = handler, pluginName = pluginName,
@@ -85,7 +78,7 @@ local function AskZone(handyNotes, uiMapID)
             alpha = math.min(math.max(alpha * (nodeAlpha or 1), 0), 1) }
           SetLook(node, icon)
           ns.PointLayer:PauseTask()
-          ns.PointLayer:AddNode(newBuckets, node)
+          ns.PointLayer:AddNode(buckets, node)
         end
       end
     end
@@ -95,13 +88,7 @@ end
 -- Lists every zone's nodes as one task over frames (ns.PointLayer:ResumeTask), pausing within a
 -- zone too; the finished list replaces the shown one at once.
 local function ListAll(handyNotes)
-  newBuckets = ns.PointLayer:NewBuckets()
-  for _, uiMapID in ipairs(ns.Data:GetZoneMaps()) do
-    ns.PointLayer:PauseTask()
-    AskZone(handyNotes, uiMapID)
-  end
-  layer:SetBuckets(newBuckets)
-  newBuckets = nil
+  ns.PointLayer:ListZones(layer, AskZone, handyNotes)
 end
 
 -- Lists nodes until the deadline, starting again when they changed.
@@ -167,7 +154,8 @@ function HandyNotesNotes:Draw(camX, camY, yardsPerPixel, width, height, deadline
     layer:Hide()
     return
   end
-  layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL, ns.map:GetZoomLimit("addons")))
+  layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL,
+    ns.map:GetAddonZoomLimit(self.ADDON)))
   layer:Draw(camX, camY, yardsPerPixel, width, height, deadline)
 end
 

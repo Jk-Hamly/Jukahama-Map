@@ -71,11 +71,6 @@ function Debug:SetShown(isShown)
   panel:SetShown(isShown)
 end
 
--- The level forced in the dropdown, or nil.
-function Debug:GetForcedLevel()
-  return forcedLevel
-end
-
 -- Shows the yards per pixel on show and the level drawn, while the panel shows.
 function Debug:Update(yardsPerPixel, level)
   if not panel or not panel:IsShown() then

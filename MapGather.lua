@@ -14,18 +14,15 @@ ns.Gather = Gather
 
 -- The addon's name, as the legend's addon filters know it.
 Gather.ADDON = "GatherMate2"
--- Nodes show up to this zoom (yards per pixel), as GatherMate2 shows them on zone maps only; the
--- same limit as other addons' zone icons (MapPins.lua).
-local MAX_YARDS_PER_PIXEL = 6
+-- Nodes show up to this zoom (yards per pixel), as GatherMate2 shows them on zone maps only.
+local MAX_YARDS_PER_PIXEL = ns.Style.Map.ADDON_ZONE_MAX_YARDS_PER_PIXEL
 
 local layer
--- The listing under way (a task, ListAll) and the buckets it fills. isDirty is set when
--- GatherMate2 changed its nodes, until listing starts again.
-local listing, newBuckets
+-- The listing under way (a task, ListAll). isDirty is set when GatherMate2 changed its nodes,
+-- until listing starts again.
+local listing
 local isDirty = true
 local isHooked = false
--- One zone position, reused to find each zone's corners.
-local corner
 
 -- GatherMate2 changed its nodes or filters: list them again.
 local function MarkDirty()
@@ -52,18 +49,11 @@ local function GetGatherMate()
   return GatherMate
 end
 
--- Returns the atlas point of a zone's 0-1 corner (x, y), or nil off this map.
-local function GetCorner(uiMapID, x, y)
-  corner = corner or CreateVector2D(0, 0)
-  corner:SetXY(x, y)
-  return ns.Data:GetMapPositionAtlas(uiMapID, corner)
-end
-
 -- Adds one zone's shown nodes to the buckets being filled. A zone's 0-1 position is linear in
 -- atlas yards, so its two corners place every node.
-local function AskZone(GatherMate, uiMapID)
-  local x0, y0 = GetCorner(uiMapID, 0, 0)
-  local x1, y1 = GetCorner(uiMapID, 1, 1)
+local function AskZone(GatherMate, uiMapID, buckets)
+  local x0, y0 = ns.PointLayer:GetZonePoint(uiMapID, 0, 0)
+  local x1, y1 = ns.PointLayer:GetZonePoint(uiMapID, 1, 1)
   if not x0 or not x1 then
     return
   end
@@ -77,7 +67,7 @@ local function AskZone(GatherMate, uiMapID)
         local nx, ny = GatherMate:DecodeLoc(coord)
         nodeID = replacements and replacements[nodeID] or nodeID
         ns.PointLayer:PauseTask()
-        ns.PointLayer:AddNode(newBuckets, { x = x0 + nx * (x1 - x0), y = y0 + ny * (y1 - y0),
+        ns.PointLayer:AddNode(buckets, { x = x0 + nx * (x1 - x0), y = y0 + ny * (y1 - y0),
           texture = textures and textures[nodeID], alpha = alpha,
           title = GatherMate:GetNameForNode(nodeType, nodeID) })
       end
@@ -88,13 +78,7 @@ end
 -- Lists every zone's nodes as one task over frames (ns.PointLayer:ResumeTask), pausing within a
 -- zone too; the finished list replaces the shown one at once.
 local function ListAll(GatherMate)
-  newBuckets = ns.PointLayer:NewBuckets()
-  for _, uiMapID in ipairs(ns.Data:GetZoneMaps()) do
-    ns.PointLayer:PauseTask()
-    AskZone(GatherMate, uiMapID)
-  end
-  layer:SetBuckets(newBuckets)
-  newBuckets = nil
+  ns.PointLayer:ListZones(layer, AskZone, GatherMate)
 end
 
 -- Lists nodes until the deadline, starting again when they changed.
@@ -147,11 +131,12 @@ function Gather:Draw(camX, camY, yardsPerPixel, width, height, deadline)
     return
   end
   local size = ns.Style.Map.GATHER_NODE_SIZE * (GatherMate.db.profile.scale or 1)
-    * ns.map.db.addonIconScale / 100
+    * ns.map:GetAddonIconScale(Gather.ADDON) / 100
   if size ~= layer.size then
     layer:SetSize(size)
   end
-  layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL, ns.map:GetZoomLimit("addons")))
+  layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL,
+    ns.map:GetAddonZoomLimit(Gather.ADDON)))
   layer:Draw(camX, camY, yardsPerPixel, width, height, deadline)
 end
 

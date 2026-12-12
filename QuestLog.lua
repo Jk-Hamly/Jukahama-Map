@@ -4,6 +4,12 @@ local Style = ns.Style
 
 local Module = ns:RegisterPart("QuestLog", {
   defaults = {
+    -- As the log opens, and as the player enters a new zone with it open, every zone heading
+    -- folds but the player's own zone's.
+    collapseToZone = true,
+    -- With the map open, the quest log key (and whatever else opens the log) opens it beside
+    -- the map instead of in its own window. The map's own quest log button always does.
+    dockBesideMap = true,
     layout = {
       isPlaced = true,
       point = "CENTER",
@@ -24,7 +30,7 @@ local QUEST_LOG_BINDING = "TOGGLEQUESTLOG"
 
 -- Opens or closes the quest log: beside the map while the map is open, else its window.
 function Module:ToggleWindow()
-  local map = self:GetShownMap()
+  local map = self:GetDockMap()
   if map then
     self:ToggleMapPanel(map)
   elseif self.window and self.window:IsShown() then
@@ -36,9 +42,7 @@ end
 
 -- Closes Blizzard's map, which something opened to show its quest log.
 local function CloseBlizzardQuestLog()
-  if WorldMapFrame:IsShown() then
-    HideUIPanel(WorldMapFrame)
-  end
+  ns:HideBlizzardMap()
 end
 
 -- Something opened Blizzard's quest log through ToggleQuestLog (the micro menu): close it and

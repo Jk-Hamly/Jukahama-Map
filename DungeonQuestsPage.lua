@@ -10,7 +10,8 @@ local C_QuestLog = C_QuestLog
 -- a quest in no chain standing alone, by level, from ns.INSTANCE_QUESTS (DungeonQuests.lua),
 -- only those the player's side and class can take, each with whether the player has done it, has
 -- it in their log (ready to hand in or not) or has not started it. It follows the quest log while
--- it shows.
+-- it shows. A quest with a spot on the world map lights up under the pointer, and a click takes
+-- the map there.
 local QuestsPage = {}
 ns.QuestsPage = QuestsPage
 
@@ -48,12 +49,23 @@ local function IsForPlayer(row, side, classBit)
   return row.classes == 0 or bit.band(row.classes, classBit) ~= 0
 end
 
+-- Takes the map to the clicked quest's spot (where it is given, else handed in).
+local function OnRowClick(row)
+  local at = row.at
+  local x, y = ns.Data:GetWorldAtlasPosition(at[1], at[2], at[3])
+  if x then
+    ns.map:ShowAtlasPosition(x, y, ns.Style.Map.WAYPOINT_LEVEL)
+  end
+end
+
 -- Fills a list row: a section's heading with its divider, or a quest with its status icon, its
 -- title (the game's, else the data's), and its level and status under it.
 local function InitRow(row, entry)
   local Style = ns.Style
   local Look = ns.Style.Dungeons
   if not row.title then
+    row:SetScript("OnClick", OnRowClick)
+    Style:SetUpRowHighlight(row)
     local book = Style.Spellbook
     row.heading = Style:CreateSpellbookText(row, book.FONT_NAME)
     row.heading:SetPoint("BOTTOMLEFT", 0, book.DIVIDER_HEIGHT + book.HEADING_GAP)
@@ -79,6 +91,9 @@ local function InitRow(row, entry)
   end
   local isHeading = entry.heading ~= nil
   local isQuest = entry.quest ~= nil
+  -- Only a quest with a spot on the world map takes the pointer: it alone lights up and clicks.
+  row.at = isQuest and entry.quest.at or nil
+  row:EnableMouse(row.at ~= nil)
   row.heading:SetShown(isHeading)
   row.divider:SetShown(isHeading)
   row.chain:SetShown(entry.chain ~= nil)
@@ -185,6 +200,11 @@ local function Fill(page)
   local entries = BuildEntries(instance and ns.INSTANCE_QUESTS[instance.id])
   page.empty:SetShown(#entries == 0)
   ns.Style:SetListEntries(page.list, entries)
+  -- The list keeps its place as quests change, but another instance starts at the top.
+  if instance ~= page.shownInstance then
+    page.shownInstance = instance
+    page.list:ScrollToBegin()
+  end
   ns:Debug(("Instance quests: filled in %.1f ms"):format(debugprofilestop() - start))
 end
 
@@ -208,7 +228,7 @@ function QuestsPage:Create(area, getInstance)
   local list, view = Style:CreateScrollList(area, Look.QUEST_ROW_HEIGHT)
   list:SetPoint("TOPLEFT", line, "BOTTOMLEFT", 0, -book.HEADING_GAP)
   list:SetPoint("BOTTOMRIGHT", -Style.Layout.SCROLLBAR_GAP + book.SCROLLBAR_SHIFT, 0)
-  view:SetElementInitializer("Frame", InitRow)
+  view:SetElementInitializer("Button", InitRow)
   view:SetElementExtentCalculator(function(_, entry)
     if entry.heading then
       return Look.QUEST_SECTION_HEIGHT

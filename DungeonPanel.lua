@@ -142,6 +142,9 @@ local function OnTabClick(tab)
   C_Sound.PlaySound(ns.Style.ClickSounds.PAGE_TURN)
   selectedTab = tab.key
   ShowView()
+  if selectedTab == "gear" then
+    lootPage:ShowAgain()
+  end
 end
 
 -- Names a side tab in a tooltip.
@@ -213,8 +216,7 @@ end
 local function FinishShowing()
   panel:SetScript("OnUpdate", nil)
   local start = debugprofilestop()
-  -- Beside the map no row stays marked as chosen; only the hover light shows.
-  instanceList:Refresh(nil)
+  instanceList:Refresh()
   if view == "loot" then
     lootPage:ShowInstance(ns.BOSS_LOOT[selected], selectedBoss, selectedItem)
     -- Out of the book again, if closing the page slid them in.
@@ -228,38 +230,25 @@ end
 -- margin, holding the list and, in its place, the loot page under a bar with the back button.
 local function CreatePanel()
   local Style = ns.Style
-  local Look = ns.Style.Dungeons
-  panel = CreateFrame("Frame", nil, UIParent)
-  panel:SetWidth(Look.BOSS_PAGE_WIDTH)
-  -- Catches the pointer, so clicks on the panel do not reach what lies under it.
-  panel:EnableMouse(true)
-  panel:Hide()
-  local area = Style:CreateSpellbookPage(panel)
-  -- Blizzard's buttons play their own sounds; the close button hides the panel (its parent).
-  local close = CreateFrame("Button", nil, panel, Style.Templates.CLOSE_BUTTON)
-  close:SetPoint("TOPRIGHT", Look.BOSS_PAGE_CLOSE_OFFSET[1], Look.BOSS_PAGE_CLOSE_OFFSET[2])
+  local area
   -- Blizzard's close button asks this before hiding the panel: the map slides it in instead.
-  panel.onCloseCallback = function()
+  panel, area, backButton = Style:CreateDockedPage(function()
     ClosePanel()
     return false
-  end
+  end, OnBackClick)
+  backButton:SetPoint("TOPLEFT")
   listArea = CreateFrame("Frame", nil, area)
   listArea:SetAllPoints()
   instanceList = ns.InstanceList:Create(listArea, OnPick)
-  backButton = CreateFrame("Button", nil, area, Style.Templates.BUTTON)
-  backButton:SetSize(Look.BACK_BUTTON_WIDTH, Style.Toolbar.SEARCH_HEIGHT)
-  backButton:SetPoint("TOPLEFT")
-  backButton:SetText(L["Back"])
-  backButton:SetScript("OnClick", OnBackClick)
   lootArea = CreateFrame("Frame", nil, area)
-  lootArea:SetPoint("TOPLEFT", 0, -Look.MAP_PANEL_BAR_HEIGHT)
+  lootArea:SetPoint("TOPLEFT", 0, -Style.DockedPage.BAR_HEIGHT)
   lootArea:SetPoint("BOTTOMRIGHT")
   -- Hidden before the loot page follows its showing, so the list view starts with no count.
   lootArea:Hide()
   lootPage = ns.LootPage:Create(lootArea)
   -- An instance's quests: its attunement and quests, with how far the player is in each.
   questsArea = CreateFrame("Frame", nil, area)
-  questsArea:SetPoint("TOPLEFT", 0, -Look.MAP_PANEL_BAR_HEIGHT)
+  questsArea:SetPoint("TOPLEFT", 0, -Style.DockedPage.BAR_HEIGHT)
   questsArea:SetPoint("BOTTOMRIGHT")
   questsArea:Hide()
   ns.QuestsPage:Create(questsArea, function()

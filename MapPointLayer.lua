@@ -57,6 +57,28 @@ function PointLayer:PauseTask()
   end
 end
 
+-- One zone position, reused by GetZonePoint.
+local zonePoint
+
+-- Returns the atlas point of a zone's 0-1 point (x, y), or nil off this map.
+function PointLayer:GetZonePoint(uiMapID, x, y)
+  zonePoint = zonePoint or CreateVector2D(0, 0)
+  zonePoint:SetXY(x, y)
+  return ns.Data:GetMapPositionAtlas(uiMapID, zonePoint)
+end
+
+-- Lists every zone's nodes for layer, inside a task (ResumeTask) that pauses between zones:
+-- askZone(source, uiMapID, buckets) adds one zone's nodes to buckets (and may pause too). The
+-- finished list replaces the layer's shown one at once.
+function PointLayer:ListZones(layer, askZone, source)
+  local buckets = self:NewBuckets()
+  for _, uiMapID in ipairs(ns.Data:GetZoneMaps()) do
+    self:PauseTask()
+    askZone(source, uiMapID, buckets)
+  end
+  layer:SetBuckets(buckets)
+end
+
 -- Returns an empty bucket table.
 function PointLayer:NewBuckets()
   return {}
