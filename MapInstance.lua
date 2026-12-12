@@ -969,6 +969,22 @@ function Instance:Hide()
   isDragging = false
 end
 
+-- Frees the floor pieces' images once the map has stayed closed (with the world's tiles); the
+-- next update builds the shown floors again.
+-- shortcut: a dungeon's images stay loaded while the map is open on the world; free them on
+-- leaving the view too if that memory shows.
+function Instance:Release()
+  for _, canvas in pairs(canvases) do
+    for _, piece in ipairs(canvas.pieces) do
+      piece:SetTexture(nil)
+      piece:Hide()
+    end
+    canvas.view, canvas.count = nil, 0
+    wipe(canvas.built)
+  end
+  isBuilding = true
+end
+
 -- Drops a pan in progress (the window closed mid-drag).
 function Instance:StopDrag()
   isDragging = false

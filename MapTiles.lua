@@ -13,8 +13,9 @@ local GetTime = GetTime
 -- A new level fades in over the previous one once its tiles have loaded; a level already loaded
 -- (the coarser one, zooming out) takes over at once under the one left, which fades out. The caves (a layer that
 -- is not opaque) show only zoomed in to the renderer's cave limit (Tiles:SetCaveLimit, by default
--- Style.Map.CAVE_MAX_YARDS_PER_PIXEL), fading in and out as the zoom crosses it, and each cave
--- tile fades in as it loads.
+-- Style.Map.CAVE_MAX_YARDS_PER_PIXEL), fading in and out as the zoom crosses it. Every tile
+-- fades in as it loads, so tiles arriving while panning, and the coarser level filling the
+-- view's edges after a level change, do not pop in.
 local Tiles = {}
 ns.Tiles = Tiles
 -- Seconds a new detail level takes to fade in over the one it replaces, or the one left to fade
@@ -180,14 +181,11 @@ local function FillStep(canvas, step, viewStep, x0, y0, x1, y1, margin, deadline
           texture:SetPoint("TOPLEFT", canvas, "TOPLEFT", tileX * size, -tileY * size)
           texture:SetSize(size, size)
           texture:SetVertexColor(dim, dim, dim)
-          if layer.opaque then
-            texture:SetAlpha(1)
-          else
-            -- A cave tile fades in once loaded (UpdateCaveFades).
-            texture.fadeStart, texture.ownAlpha = nil, 0
-            texture:SetAlpha(0)
-            canvas.renderer.fadingTiles[texture] = true
-          end
+          -- Fades in once loaded (UpdateCaveFades); a cave tile also takes the caves' own fade.
+          texture.isCave = not layer.opaque
+          texture.fadeStart, texture.ownAlpha = nil, 0
+          texture:SetAlpha(0)
+          canvas.renderer.fadingTiles[texture] = true
           texture:Show()
           tiles[index] = texture
         end
@@ -433,7 +431,7 @@ end
 -- keeps the coarsest level loaded over the whole world while shown (see FillCanvasStep).
 function Tiles:Create(parent, keepsCoarsest)
   -- The caves: whether the zoom shows them, how far faded in they are as a whole, the time of the
-  -- last draw (for the fade), and the cave tiles still fading in as they load.
+  -- last draw (for the fade), and the tiles still fading in as they load.
   local renderer = { parent = parent, canvases = {}, mapStates = {}, isPending = false,
     keepsCoarsest = keepsCoarsest, brightness = 1, showsCaves = false, caveAlpha = 0,
     fadingTiles = {}, caveMaxYardsPerPixel = ns.Style.Map.CAVE_MAX_YARDS_PER_PIXEL }
@@ -537,12 +535,14 @@ local function UpdateCaveFades(renderer, yardsPerPixel, now)
       texture.fadeStart = now
     end
     if texture.fadeStart then
-      texture.ownAlpha = math.min(1, (now - texture.fadeStart) / metrics.CAVE_FADE_SECONDS)
+      texture.ownAlpha = math.min(1, (now - texture.fadeStart)
+        / (texture.isCave and metrics.CAVE_FADE_SECONDS or FADE_SECONDS))
       if texture.ownAlpha >= 1 then
+        -- Done: no longer pending, so the map stops redrawing for it.
         fading[texture] = nil
       end
     end
-    texture:SetAlpha(texture.ownAlpha * newAlpha)
+    texture:SetAlpha(texture.isCave and texture.ownAlpha * newAlpha or texture.ownAlpha)
   end
   if newAlpha ~= alpha then
     for map, byLevel in pairs(renderer.canvases) do
@@ -637,7 +637,7 @@ function Tiles:Draw(renderer, camX, camY, yardsPerPixel, view, width, height, de
     end
   end
 
-  -- Cave tiles made by this draw start fading in on the next.
+  -- Tiles made by this draw start fading in on the next.
   local isPending = isCaveFading or next(renderer.fadingTiles) ~= nil
   for _, mapState in ipairs(renderer.mapStates) do
     -- A map still showing its coarse first level is pending until the zoom's own level is in; a

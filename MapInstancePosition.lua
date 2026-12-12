@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 local C_Navigation, C_SuperTrack = C_Navigation, C_SuperTrack
-local GetTime, issecretvalue = GetTime, issecretvalue
+local GetTime, GetUnitSpeed, issecretvalue = GetTime, GetUnitSpeed, issecretvalue
 local abs, max, sqrt = math.abs, math.max, math.sqrt
 
 -- The player's position inside an instance, where the game gives none (UnitPosition is nil
@@ -57,6 +57,8 @@ local fitNorth, fitWest, fitHeight, fitDistance = {}, {}, {}, {}
 local north, west, height, misfit
 -- The player's own super-tracking, kept aside while this runs.
 local kept = {}
+-- Since when the finder rests (the player stands still on a point that fits), or nil.
+local restingSince
 local OnLogout
 
 -- Returns a number the game gave, or nil for none or a secret value (combat): never compared.
@@ -241,7 +243,7 @@ function InstancePosition:Stop()
   RestoreTracking()
   wipe(distances)
   wipe(readAt)
-  index, north, west, height = 0, nil, nil, nil
+  index, north, west, height, restingSince = 0, nil, nil, nil, nil
 end
 
 -- A /reload or logout: the player's own super-tracking back first.
@@ -261,6 +263,27 @@ function InstancePosition:Update(seedNorth, seedWest, seedHeight)
     ns.map:RegisterEvent("PLAYER_LOGOUT", OnLogout)
     SwitchAnchor(now)
     return
+  end
+  -- Standing still on a point that fits: nothing new to measure, so the switching (an event
+  -- for every addon, several times a second) rests; only the marker is kept clear. An unreadable
+  -- speed (combat) counts as moving.
+  -- shortcut: a lift or teleport moves a standing player unseen, so the dot is stale until their
+  -- first step; time the rest out if that shows.
+  if north and misfit <= MAX_MISFIT and GetUnitSpeed and Readable(GetUnitSpeed("player")) == 0 then
+    restingSince = restingSince or now
+    if SuperTrackedFrame then
+      SuperTrackedFrame:ForceTransparentUntil(now + MARKER_CLEAR_SECONDS)
+    end
+    return
+  end
+  if restingSince then
+    -- The distances were read at this very spot: they stay as fresh as when the rest began.
+    local rested = now - restingSince
+    restingSince = nil
+    switchedAt = switchedAt + rested
+    for i in pairs(readAt) do
+      readAt[i] = readAt[i] + rested
+    end
   end
   local waited = now - switchedAt
   local pinType, pinID = C_SuperTrack.GetSuperTrackedMapPin()

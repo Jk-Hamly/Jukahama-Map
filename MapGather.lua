@@ -29,6 +29,36 @@ local function MarkDirty()
   isDirty = true
 end
 
+-- GatherMate2 noted one new node (its message's zone, type and packed spot): it joins the list
+-- as it is, without listing every zone again. A phased zone (no map of its own here) and a
+-- listing under way fall back to the full list.
+-- UNVERIFIED: written from GatherMate2's source, never run with it installed.
+local function OnNodeAdded(_, zone, nodeType, coord)
+  local GatherMate = GatherMate2
+  local x0, y0 = ns.PointLayer:GetZonePoint(zone, 0, 0)
+  local x1, y1 = ns.PointLayer:GetZonePoint(zone, 1, 1)
+  if isDirty or listing or not layer or not layer.buckets or not x0 or not x1 then
+    isDirty = true
+    return
+  end
+  if not GatherMate.Visible[nodeType] then
+    return
+  end
+  local replacements = GatherMate.nodeIDReplacementMap
+  local textures = GatherMate.nodeTextures[nodeType]
+  for nodeCoord, nodeID in GatherMate:GetNodesForZone(zone, nodeType) do
+    if nodeCoord == coord then
+      local nx, ny = GatherMate:DecodeLoc(coord)
+      nodeID = replacements and replacements[nodeID] or nodeID
+      ns.PointLayer:AddNode(layer.buckets, { x = x0 + nx * (x1 - x0), y = y0 + ny * (y1 - y0),
+        texture = textures and textures[nodeID], alpha = GatherMate.db.profile.alpha or 1,
+        title = GatherMate:GetNameForNode(nodeType, nodeID) })
+      layer:Refresh()
+      return
+    end
+  end
+end
+
 -- Returns GatherMate2 once it is loaded with world map icons switched on, hooking its world map
 -- updates the first time.
 local function GetGatherMate()
@@ -40,6 +70,11 @@ local function GetGatherMate()
     local display = GatherMate:GetModule("Display", true)
     if display and display.UpdateWorldMap then
       hooksecurefunc(display, "UpdateWorldMap", MarkDirty)
+      -- Registered under this module's own table, so GatherMate2's own handlers stay.
+      local AceEvent = LibStub and LibStub("AceEvent-3.0", true)
+      if AceEvent then
+        AceEvent.RegisterMessage(Gather, "GatherMate2NodeAdded", OnNodeAdded)
+      end
       isHooked = true
     end
   end
@@ -138,6 +173,16 @@ function Gather:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   layer:SetMaxYardsPerPixel(math.min(MAX_YARDS_PER_PIXEL,
     ns.map:GetAddonZoomLimit(Gather.ADDON)))
   layer:Draw(camX, camY, yardsPerPixel, width, height, deadline)
+end
+
+-- Drops the listed nodes once the map has stayed closed (with the tiles); they are listed again
+-- as it opens.
+function Gather:Release()
+  if layer and layer.buckets then
+    listing = nil
+    layer:SetBuckets(ns.PointLayer:NewBuckets())
+    isDirty = true
+  end
 end
 
 -- Creates the nodes' layer on the map, above the tiles and below the game's places.

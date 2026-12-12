@@ -10,7 +10,29 @@ end
 
 local Jukahama = { Debug = function() end }
 Enum = { SuperTrackingMapPinType = { TaxiNode = 2 } }
-local ns = {}
+-- The game as the finder sees it: a clock, the player's speed, and a navigation that measures
+-- from the player's true point to the tracked flight master.
+local now, speed, tracked, switches = 0, 7, nil, 0
+local truth = { -100, -400, 60 }
+local anchorsByID = {}
+GetTime = function() return now end
+GetUnitSpeed = function() return speed end
+issecretvalue = function() return false end
+wipe = function(t) for k in pairs(t) do t[k] = nil end end
+C_SuperTrack = {
+  GetSuperTrackedQuestID = function() return 0 end,
+  GetSuperTrackedMapPin = function() return tracked and 2, tracked end,
+  GetSuperTrackedContent = function() end,
+  GetSuperTrackedVignette = function() end,
+  IsSuperTrackingUserWaypoint = function() return false end,
+  ClearSuperTrackedMapPin = function() tracked = nil end,
+  SetSuperTrackedMapPin = function(_, id) tracked, switches = id, switches + 1 end,
+}
+C_Navigation = { GetDistance = function()
+  local a = anchorsByID[tracked]
+  return a and math.sqrt((truth[1] - a[2]) ^ 2 + (truth[2] - a[3]) ^ 2 + (truth[3] - a[4]) ^ 2)
+end }
+local ns = { map = { RegisterEvent = function() end, UnregisterEvent = function() end } }
 -- What the files read from the addon's namespace.
 for key, value in pairs(Jukahama) do
   ns[key] = value
@@ -56,5 +78,34 @@ Measure(#ANCHORS, -100, -400, 60, 0)
 Position.SetFitPoint(3, ANCHORS[3][1], ANCHORS[3][2], ANCHORS[3][3], 100)
 x, y, z, misfit = Position.Fit(#ANCHORS, 0, 0, 0)
 Check(misfit == nil or misfit > 15, "distances that fit no point are taken as a point")
+
+-- The finder itself: a moving player gets a point; standing still it stops switching the
+-- tracked pin, keeps the point past the readings' three seconds, and keeps it on the first step.
+for _, anchor in ipairs(ns.INSTANCE_ANCHORS) do
+  anchorsByID[anchor[1]] = anchor
+end
+local function Run(updates)
+  for _ = 1, updates do
+    now = now + 0.05
+    Position:Update(0, 0, 0)
+  end
+end
+Run(200)
+x = Position:GetPosition()
+Check(x and math.abs(x + 100) < 1, "the finder gives a moving player no point")
+speed = 0
+Run(1)
+local switchesBefore = switches
+Run(200)
+Check(switches == switchesBefore, "the finder still switches pins while the player stands still")
+Check(Position:GetPosition(), "the point is lost while the player stands still")
+speed = 7
+for _ = 1, 60 do
+  Run(1)
+  Check(Position:GetPosition(), "the point blinks out as the player moves again")
+end
+Check(switches > switchesBefore, "the finder does not start again as the player moves")
+Position:Stop()
+Check(tracked == nil, "stopping leaves a flight master tracked")
 
 print("MapInstancePosition test: all checks passed")

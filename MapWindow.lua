@@ -1092,6 +1092,8 @@ end
 local function ReleaseClosedTiles()
   releaseTimer = nil
   Tiles:Clear(renderer)
+  Instance:Release()
+  Gather:Release()
 end
 
 -- Drops a pan in progress. The tiles stay for a while, so reopening soon after makes no

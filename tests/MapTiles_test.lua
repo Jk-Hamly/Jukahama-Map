@@ -203,6 +203,29 @@ CheckRoles(0, "first open")
 -- The coarsest level lies under all, over the whole world.
 Check(TileCount(state.floor) == WHOLE_WORLD_TILES, "floor does not hold the whole world")
 
+-- Every tile fades in as it loads: see-through on the frame it is made (a draw at another zoom
+-- makes new ones), and once nothing is pending no tile is left fading or short of full, so the
+-- map stops redrawing.
+local function CheckTilesFadedIn(label)
+  Check(next(renderer.fadingTiles) == nil, label .. ": tiles still fading once settled")
+  for _, byLevel in pairs(renderer.canvases) do
+    for _, canvas in pairs(byLevel) do
+      for _, step in pairs(canvas.steps) do
+        for _, texture in pairs(step.tiles) do
+          Check(texture.alpha == 1, label .. ": a settled tile is not at full alpha")
+        end
+      end
+    end
+  end
+end
+CheckTilesFadedIn("first open")
+DrawFrame(AT_LEVEL[1])
+local fresh = next(renderer.fadingTiles)
+Check(fresh and fresh.alpha == 0, "a new tile does not start see-through")
+Settle(AT_LEVEL[1], "tile fade")
+CheckTilesFadedIn("tile fade")
+Settle(AT_LEVEL[0], "tile fade back")
+
 for _, zoom in ipairs({ { 0, 1 }, { 1, 2 }, { 2, 0 }, { 0, 2 }, { 2, 1 }, { 1, 0 } }) do
   Glide(zoom[1], zoom[2])
 end
