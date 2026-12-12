@@ -422,6 +422,7 @@ local function Redraw(isOpening)
   Markers:Draw(camX, camY, yardsPerPixel, width, height)
   Quests:Draw(camX, camY, yardsPerPixel, width, height)
   Pins:Draw(camX, camY, yardsPerPixel, width, height, deadline)
+  ns.QuestiePaths:Draw(camX, camY, yardsPerPixel, width, height)
   UpdateUnits()
   PlacePlacePulse()
   Debug:Update(yardsPerPixel, Tiles:GetDrawnLevel(renderer))
@@ -754,7 +755,7 @@ local function OnMapUpdate(_, elapsed)
   end
   if isMoved or Tiles:IsPending(renderer) or Pins:IsPending() or Legend:IsPending()
       or Gather:IsPending() or Places:IsPending() or HandyNotes:IsPending()
-      or RareScanner:IsPending() then
+      or RareScanner:IsPending() or ns.QuestiePaths:IsPending() then
     Redraw()
   end
   -- The arrow turns every frame, at the game's frame rate; its place follows at TRACK_INTERVAL.
@@ -1302,6 +1303,7 @@ local function CreateMapWindow()
   Places:Create(mapFrame)
   minYardsPerPixel = Data.finestYardsPerPixel
   Pins:Create(mapFrame)
+  ns.QuestiePaths:Create(mapFrame)
 
   -- Above every tile canvas and other addons' icons.
   local overlay = CreateFrame("Frame", nil, mapFrame)
