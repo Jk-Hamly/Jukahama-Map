@@ -15,7 +15,8 @@ local GetTime = GetTime
 -- is not opaque) show only zoomed in to the renderer's cave limit (Tiles:SetCaveLimit, by default
 -- Style.Map.CAVE_MAX_YARDS_PER_PIXEL), fading in and out as the zoom crosses it. Every tile
 -- fades in as it loads, so tiles arriving while panning, and the coarser level filling the
--- view's edges after a level change, do not pop in.
+-- view's edges after a level change, do not pop in; and the sharp level's edge tiles fade out as
+-- it leaves the edges to the coarser level.
 local Tiles = {}
 ns.Tiles = Tiles
 -- Seconds a new detail level takes to fade in over the one it replaces, or the one left to fade
@@ -132,11 +133,22 @@ local function FillStep(canvas, step, viewStep, x0, y0, x1, y1, margin, deadline
   end
 
   local tiles, pool = step.tiles, step.pool
+  local fading = canvas.renderer.fadingTiles
   for index, texture in pairs(tiles) do
     if not IsInRange(texture.tileX, texture.tileY, x0 - margin, y0 - margin, x1 + margin,
         y1 + margin) then
-      pool:Release(texture)
-      tiles[index] = nil
+      if margin == 0 then
+        -- The middle's edge tiles, now the coarser level's to show: faded out, then released
+        -- (UpdateCaveFades).
+        texture.isLeaving, texture.step, texture.index = true, step, index
+        fading[texture] = true
+      else
+        pool:Release(texture)
+        tiles[index] = nil
+      end
+    elseif texture.isLeaving then
+      -- Back in range before it had gone: it fades in again from where it is.
+      texture.isLeaving = nil
     end
   end
 
@@ -183,9 +195,9 @@ local function FillStep(canvas, step, viewStep, x0, y0, x1, y1, margin, deadline
           texture:SetVertexColor(dim, dim, dim)
           -- Fades in once loaded (UpdateCaveFades); a cave tile also takes the caves' own fade.
           texture.isCave = not layer.opaque
-          texture.fadeStart, texture.ownAlpha = nil, 0
+          texture.isLoaded, texture.isLeaving, texture.ownAlpha = nil, nil, 0
           texture:SetAlpha(0)
-          canvas.renderer.fadingTiles[texture] = true
+          fading[texture] = true
           texture:Show()
           tiles[index] = texture
         end
@@ -196,11 +208,12 @@ local function FillStep(canvas, step, viewStep, x0, y0, x1, y1, margin, deadline
   return true
 end
 
--- True once the game has loaded every texture on a canvas.
-local function IsCanvasLoaded(canvas)
+-- True once the game has loaded every texture on a canvas and (isFadedIn, for a canvas the
+-- level above leaves the view's edges to) every tile has faded in.
+local function IsCanvasLoaded(canvas, isFadedIn)
   for _, step in pairs(canvas.steps) do
     for _, texture in pairs(step.tiles) do
-      if not texture:IsObjectLoaded() then
+      if not texture:IsObjectLoaded() or isFadedIn and texture.ownAlpha < 1 then
         return false
       end
     end
@@ -531,18 +544,26 @@ local function UpdateCaveFades(renderer, yardsPerPixel, now)
   renderer.caveAlpha = newAlpha
   local fading = renderer.fadingTiles
   for texture in pairs(fading) do
-    if not texture.fadeStart and texture:IsObjectLoaded() then
-      texture.fadeStart = now
+    local tileStep = elapsed / (texture.isCave and metrics.CAVE_FADE_SECONDS or FADE_SECONDS)
+    if texture.isLeaving then
+      texture.ownAlpha = texture.ownAlpha - tileStep
+    elseif texture.isLoaded then
+      texture.ownAlpha = math.min(1, texture.ownAlpha + tileStep)
+    elseif texture:IsObjectLoaded() then
+      -- Fades in from the next draw.
+      texture.isLoaded = true
     end
-    if texture.fadeStart then
-      texture.ownAlpha = math.min(1, (now - texture.fadeStart)
-        / (texture.isCave and metrics.CAVE_FADE_SECONDS or FADE_SECONDS))
+    if texture.isLeaving and texture.ownAlpha <= 0 then
+      -- Releasing takes it off the fading tiles too (ResetTile).
+      texture.step.tiles[texture.index] = nil
+      texture.step.pool:Release(texture)
+    else
       if texture.ownAlpha >= 1 then
         -- Done: no longer pending, so the map stops redrawing for it.
         fading[texture] = nil
       end
+      texture:SetAlpha(texture.isCave and texture.ownAlpha * newAlpha or texture.ownAlpha)
     end
-    texture:SetAlpha(texture.isCave and texture.ownAlpha * newAlpha or texture.ownAlpha)
   end
   if newAlpha ~= alpha then
     for map, byLevel in pairs(renderer.canvases) do
@@ -648,7 +669,7 @@ function Tiles:Draw(renderer, camX, camY, yardsPerPixel, view, width, height, de
     end
     for _, below in ipairs(LOWER_ROLES) do
       local canvas = mapState[below]
-      if canvas and not canvas.isReady and canvas.isFilled and IsCanvasLoaded(canvas) then
+      if canvas and not canvas.isReady and canvas.isFilled and IsCanvasLoaded(canvas, true) then
         canvas.isReady = true
       end
       if canvas and (not canvas.isReady or canvas.isWholePending or not canvas.isFilled) then

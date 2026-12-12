@@ -57,8 +57,8 @@ local fitNorth, fitWest, fitHeight, fitDistance = {}, {}, {}, {}
 local north, west, height, misfit
 -- The player's own super-tracking, kept aside while this runs.
 local kept = {}
--- Since when the finder rests (the player stands still on a point that fits), or nil.
-local restingSince
+-- Since when the player has stood still, and since when the finder rests for it, or nil.
+local stillSince, restingSince
 local OnLogout
 
 -- Returns a number the game gave, or nil for none or a secret value (combat): never compared.
@@ -243,7 +243,7 @@ function InstancePosition:Stop()
   RestoreTracking()
   wipe(distances)
   wipe(readAt)
-  index, north, west, height, restingSince = 0, nil, nil, nil, nil
+  index, north, west, height, stillSince, restingSince = 0, nil, nil, nil, nil, nil
 end
 
 -- A /reload or logout: the player's own super-tracking back first.
@@ -264,12 +264,21 @@ function InstancePosition:Update(seedNorth, seedWest, seedHeight)
     SwitchAnchor(now)
     return
   end
-  -- Standing still on a point that fits: nothing new to measure, so the switching (an event
-  -- for every addon, several times a second) rests; only the marker is kept clear. An unreadable
-  -- speed (combat) counts as moving.
+  local pinType, pinID = C_SuperTrack.GetSuperTrackedMapPin()
+  -- An unreadable speed (combat) counts as moving.
+  if GetUnitSpeed and Readable(GetUnitSpeed("player")) == 0 then
+    stillSince = stillSince or now
+  else
+    stillSince = nil
+  end
+  -- Stood still long enough that every distance in the fit was read on this spot, and the fit
+  -- holds: nothing new to measure, so the switching (an event for every addon, several times a
+  -- second) rests; only the marker is kept clear. Something else tracked meanwhile (the player's
+  -- or another addon's choice) is left to the checks below.
   -- shortcut: a lift or teleport moves a standing player unseen, so the dot is stale until their
   -- first step; time the rest out if that shows.
-  if north and misfit <= MAX_MISFIT and GetUnitSpeed and Readable(GetUnitSpeed("player")) == 0 then
+  if stillSince and now - stillSince >= READING_SECONDS and north and misfit <= MAX_MISFIT
+      and Readable(pinID) == ANCHORS[index][1] then
     restingSince = restingSince or now
     if SuperTrackedFrame then
       SuperTrackedFrame:ForceTransparentUntil(now + MARKER_CLEAR_SECONDS)
@@ -286,7 +295,6 @@ function InstancePosition:Update(seedNorth, seedWest, seedHeight)
     end
   end
   local waited = now - switchedAt
-  local pinType, pinID = C_SuperTrack.GetSuperTrackedMapPin()
   local distance = Readable(C_Navigation.GetDistance())
   if Readable(pinID) ~= ANCHORS[index][1] then
     -- Not this flight master's distance. When the player or another addon tracked something

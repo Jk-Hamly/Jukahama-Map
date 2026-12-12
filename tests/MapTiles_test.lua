@@ -224,7 +224,26 @@ local fresh = next(renderer.fadingTiles)
 Check(fresh and fresh.alpha == 0, "a new tile does not start see-through")
 Settle(AT_LEVEL[1], "tile fade")
 CheckTilesFadedIn("tile fade")
-Settle(AT_LEVEL[0], "tile fade back")
+-- Panning: the sharp level's tiles that pass into the edges, the coarser level's to show, fade
+-- out (still there, part see-through) instead of vanishing, and are gone once settled.
+local sawLeaving = false
+for _ = 1, 600 do
+  now = now + 1 / 60
+  Tiles:Draw(renderer, CAM_X, CAM_Y + 600, AT_LEVEL[1], view, WIDTH, HEIGHT, 0)
+  for texture in pairs(renderer.fadingTiles) do
+    if texture.isLeaving then
+      -- Whole on the frame it is told to leave, part see-through after.
+      Check(texture.shown, "a leaving edge tile vanished at once")
+      sawLeaving = sawLeaving or texture.alpha < 1
+    end
+  end
+  if not Tiles:IsPending(renderer) then
+    break
+  end
+end
+Check(sawLeaving, "the sharp level's edge tiles did not fade out")
+CheckTilesFadedIn("edge fade")
+Settle(AT_LEVEL[0], "edge fade back")
 
 for _, zoom in ipairs({ { 0, 1 }, { 1, 2 }, { 2, 0 }, { 0, 2 }, { 2, 1 }, { 1, 0 } }) do
   Glide(zoom[1], zoom[2])

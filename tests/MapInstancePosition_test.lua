@@ -12,7 +12,7 @@ local Jukahama = { Debug = function() end }
 Enum = { SuperTrackingMapPinType = { TaxiNode = 2 } }
 -- The game as the finder sees it: a clock, the player's speed, and a navigation that measures
 -- from the player's true point to the tracked flight master.
-local now, speed, tracked, switches = 0, 7, nil, 0
+local now, speed, tracked, switches, quest = 0, 7, nil, 0, 0
 local truth = { -100, -400, 60 }
 local anchorsByID = {}
 GetTime = function() return now end
@@ -20,13 +20,14 @@ GetUnitSpeed = function() return speed end
 issecretvalue = function() return false end
 wipe = function(t) for k in pairs(t) do t[k] = nil end end
 C_SuperTrack = {
-  GetSuperTrackedQuestID = function() return 0 end,
+  GetSuperTrackedQuestID = function() return quest end,
+  SetSuperTrackedQuestID = function(id) quest, tracked = id, nil end,
   GetSuperTrackedMapPin = function() return tracked and 2, tracked end,
   GetSuperTrackedContent = function() end,
   GetSuperTrackedVignette = function() end,
   IsSuperTrackingUserWaypoint = function() return false end,
   ClearSuperTrackedMapPin = function() tracked = nil end,
-  SetSuperTrackedMapPin = function(_, id) tracked, switches = id, switches + 1 end,
+  SetSuperTrackedMapPin = function(_, id) tracked, switches, quest = id, switches + 1, 0 end,
 }
 C_Navigation = { GetDistance = function()
   local a = anchorsByID[tracked]
@@ -87,14 +88,18 @@ end
 local function Run(updates)
   for _ = 1, updates do
     now = now + 0.05
+    -- Running north at the speed told.
+    truth[1] = truth[1] + speed * 0.05
     Position:Update(0, 0, 0)
   end
 end
 Run(200)
-x = Position:GetPosition()
-Check(x and math.abs(x + 100) < 1, "the finder gives a moving player no point")
+Check(Position:GetPosition(), "the finder gives a moving player no point")
+-- Stopping: the dot catches up with the spot stood on before the finder rests.
 speed = 0
-Run(1)
+Run(200)
+x = Position:GetPosition()
+Check(x and math.abs(x - truth[1]) < 2, "the resting dot is not where the player stopped")
 local switchesBefore = switches
 Run(200)
 Check(switches == switchesBefore, "the finder still switches pins while the player stands still")
@@ -105,7 +110,12 @@ for _ = 1, 60 do
   Check(Position:GetPosition(), "the point blinks out as the player moves again")
 end
 Check(switches > switchesBefore, "the finder does not start again as the player moves")
+-- A quest the player tracks while the finder rests is theirs when it stops.
+speed = 0
+Run(200)
+C_SuperTrack.SetSuperTrackedQuestID(123)
+Run(5)
 Position:Stop()
-Check(tracked == nil, "stopping leaves a flight master tracked")
+Check(quest == 123 and tracked == nil, "a quest tracked while resting is not given back")
 
 print("MapInstancePosition test: all checks passed")
