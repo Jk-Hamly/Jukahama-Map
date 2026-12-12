@@ -456,8 +456,11 @@ def collect_stock(src):
     for item, vendors in src.forever["vend"].items():
         for vendor in vendors:
             stock[str(vendor)].add(item)
-    item_classes = {item: row[4] for item, row in src.forever["item"].items()
-                    if len(row) > 4 and row[4] is not None}
+    # forever-db now files spell reagents as the client does (Miscellaneous 15, Reagent 1), not
+    # under the old Reagent class: both count as reagents here.
+    item_classes = {item: ITEM_REAGENT if (row[4], row[5]) == (15, 1) else row[4]
+                    for item, row in src.forever["item"].items()
+                    if len(row) > 5 and row[4] is not None}
     rows = src.cmangos
     for r in rows["item_template"]:
         item_classes.setdefault(r["entry"], int(r["class"]))
