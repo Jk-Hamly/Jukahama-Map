@@ -107,8 +107,10 @@ def side_of(races):
 
 def read_others(forever_path, dump_path, client_path):
     """Returns what forever-db, cMaNGOS and the client say: {quest: the quests it follows},
-    {normalized zone name: its quests}, {quest: (title, level, side)}, the client's quests and
-    {quest: (map table ID, north, west)}, where it is on the world map."""
+    {normalized zone name: its quests}, {quest: (title, level, side)}, the client's quests,
+    {quest: (map table ID, north, west)}, where it is on the world map, {quest: "ender" (that
+    spot is who takes it, not who gives it) or "inside" (given inside an instance)} and
+    {quest: (copper, XP, [items to choose one of], [items given])}, forever-db's rewards."""
     with gzip.open(forever_path, "rt", encoding="utf-8") as f:
         forever = json.load(f)
     zone_names = {int(area): normalize(row[0]) for area, row in forever["dng"].items()}
@@ -118,16 +120,20 @@ def read_others(forever_path, dump_path, client_path):
 
     # Where each NPC ("c" + ID) and object ("o" + ID) stands on the continents: forever-db's
     # spot, else cMaNGOS's first spawn.
-    world = {}
+    world, indoors = {}, set()
     for key, rows in forever["spw"].items():
         for row in rows:
             if row[0] in WORLD_MAPS and len(row) >= 3:
                 world.setdefault(key, (row[0], row[1], row[2]))
+            elif row[0] not in WORLD_MAPS:
+                indoors.add(key)
     for letter, name in SPAWN_TABLES:
         for row in tables[name]:
             if int(row["map"]) in WORLD_MAPS:
                 world.setdefault(letter + row["id"], (int(row["map"]),
                                  round(float(row["position_x"])), round(float(row["position_y"]))))
+            else:
+                indoors.add(letter + row["id"])
 
     def people(forever_key, cmangos_tables):
         """Returns {quest: [keys]} of who gives (or takes) each quest, forever-db's first."""
@@ -136,13 +142,22 @@ def read_others(forever_path, dump_path, client_path):
             for row in tables[name]:
                 found.setdefault(int(row["quest"]), []).append(letter + row["id"])
         return found
-    spots = {}
-    for found in (people("qg", GIVER_TABLES), people("qe", ENDER_TABLES)):
+    spots, starts = {}, {}
+    givers = people("qg", GIVER_TABLES)
+    for found in (givers, people("qe", ENDER_TABLES)):
         for quest, keys in found.items():
             for key in keys:
                 if key in world:
+                    if quest not in spots and found is not givers:
+                        starts[quest] = "ender"
                     spots.setdefault(quest, world[key])
                     break
+    for quest, keys in givers.items():
+        # Given by someone who only stands inside an instance.
+        if keys and all(key in indoors and key not in world for key in keys):
+            starts[quest] = "inside"
+    rewards = {int(quest): (row[0] or 0, row[1] or 0, row[2] or [], row[3] or [])
+               for quest, row in forever["qrw"].items()}
     for row in tables["quest_template"]:
         quest = int(row["entry"])
         info[quest] = (row["Title"], int(row["QuestLevel"]), side_of(int(row["RequiredRaces"])))
@@ -166,12 +181,13 @@ def read_others(forever_path, dump_path, client_path):
             zones.setdefault(zone_names[extra[10]], set()).add(int(quest))
     with open(client_path, encoding="utf-8") as f:
         client = {int(line.split(",")[0]) for line in f if line[:1].isdigit()}
-    return leads, zones, info, client, spots
+    return leads, zones, info, client, spots, starts, rewards
 
 
 def main(journal_path=None, forever_path=None, dump_path=None, client_path=None):
-    leads, zones, info, client, spots = read_others(forever_path, dump_path, client_path) \
-        if forever_path else ({}, {}, {}, set(), {})
+    leads, zones, info, client, spots, starts, rewards = \
+        read_others(forever_path, dump_path, client_path) \
+        if forever_path else ({}, {}, {}, set(), {}, {}, {})
     _, urls = data_urls(*FILES)
     dungeons_text, forever_text, classic_text = (fetch(url) for url in urls)
     notice = dungeons_text.splitlines()[0]
@@ -278,7 +294,8 @@ def main(journal_path=None, forever_path=None, dump_path=None, client_path=None)
                 by_group[key]["at"] = by_group[key]["at"] or spots.get(quest)
                 continue
             row = {"ids": [quest], "title": title, "level": level, "side": side,
-                   "classes": classes, "at": spots.get(quest)}
+                   "classes": classes, "at": spots.get(quest), "start": starts.get(quest),
+                   "rewards": rewards.get(quest)}
             if group:
                 by_group[key] = row
             rows.append(row)
@@ -369,6 +386,17 @@ def main(journal_path=None, forever_path=None, dump_path=None, client_path=None)
             lines.append("      {")
             for row in part:
                 at = ", at = { %d, %d, %d }" % row["at"] if row["at"] else ""
+                if row["start"]:
+                    at += ', start = "%s"' % row["start"]
+                money, xp, choice, items = row["rewards"] or (0, 0, [], [])
+                if xp:
+                    at += ", xp = %d" % xp
+                if money > 0:
+                    at += ", money = %d" % money
+                if choice:
+                    at += ", choice = { %s }" % ", ".join(map(str, choice))
+                if items:
+                    at += ", items = { %s }" % ", ".join(map(str, items))
                 lines.append("        { ids = { %s }, title = %s, level = %d, side = %s, "
                              "classes = %d%s }," % (", ".join(map(str, row["ids"])),
                                                     lua_string(row["title"]), row["level"],
@@ -383,7 +411,10 @@ def main(journal_path=None, forever_path=None, dump_path=None, client_path=None)
         "-- the order they are done; one quest alone in none) by their first quest's level. ids: the quest, or the choices any of which counts; side: \"a\", \"h\" or \"\"",
         "-- (both); classes: a mask of class IDs (0: all); at: where it is on the world map (map table",
         "-- ID, yards north and west: who gives it, else who takes it), none for a quest given and",
-        "-- handed in inside an instance. Generated by tools/build_dungeon_quests.py",
+        "-- handed in inside an instance; start: \"ender\" when that spot is who takes it, \"inside\"",
+        "-- when it is given inside an instance; its rewards (forever-db, GPL-3.0): xp (in full,",
+        "-- before any penalty for a quest far below the player), money (copper), choice (items to",
+        "-- pick one of) and items (given). Generated by tools/build_dungeon_quests.py",
         "-- from ForeverDB.net's Dungeons.lua, QuestForever.lua and QuestClassic.lua (cMaNGOS",
         "-- classic-db, GPL-3.0); instances ForeverDB.net lists no quests for: their quest IDs",
         "-- from Dungeon Journal (by Exehn; game facts only). Do not edit by hand.",

@@ -20,10 +20,13 @@ local function NewFrame(parent)
   function frame:GetParent() return self.parent end
   function frame:Show() self.shown = true end
   function frame:Hide() self.shown = false end
+  function frame:IsShown() return self.shown end
+  function frame:SetScript() end
   return frame
 end
 CreateFrame = function(_, _, parent) return NewFrame(parent) end
 GameTooltip = {}
+wipe = function(list) for key in pairs(list) do list[key] = nil end end
 hooksecurefunc = function(object, name, hook)
   local original = object[name]
   object[name] = function(...) original(...) hook(...) end
@@ -32,7 +35,7 @@ end
 -- Questie: two icons own the same patrol in view (one faded), one path lies far away.
 local draws, releases, restyles = {}, 0, 0
 local function Path(route, x, alpha)
-  return { uiMapId = 1, route = route, alpha = alpha,
+  return { uiMapId = 1, route = route, alpha = alpha, owner = "icon " .. route,
     points = { { x = x, y = 10 }, { x = x + 10, y = 20 } } }
 end
 local near, faded, far = Path("a", 10, 1), Path("a", 10, 0.5), Path("b", 90, 1)
@@ -50,8 +53,23 @@ local lines = { New = function()
   }
 end }
 local waypointMap = { Invalidate = function() end }
+-- Questie's hover: the path last set, the reach asked for, and the frame under the cursor.
+local hoveredPath, hoveredIcon, reach, focus
+local hover = { Radius = function() return 2.5 end,
+  Set = function(_, path, icon) hoveredPath, hoveredIcon = path, icon end }
+local geometry = { Nearest = function(targets, x, y, radius)
+  reach = radius
+  for _, target in ipairs(targets) do
+    local bounds = target.bounds
+    if x >= bounds[1] - radius and x <= bounds[3] + radius
+        and y >= bounds[2] - radius and y <= bounds[4] + radius then
+      return target
+    end
+  end
+end }
 QuestieLoader = { _modules = { QuestieWaypoints = waypoints, WaypointRenderer = lines,
-  WaypointMap = waypointMap } }
+  WaypointMap = waypointMap, WaypointHover = hover, WaypointGeometry = geometry,
+  QuestieCompat = { GetMouseFocus = function() return focus end } } }
 Questie = { db = { profile = { waypointWidth = 3 } } }
 
 local zoomLimit = 100
@@ -63,7 +81,8 @@ local ns = {
 }
 assert(loadfile("Jukahama_Map/MapQuestie.lua"))("Jukahama_Map", ns)
 local Paths = ns.QuestiePaths
-Paths:Create(NewFrame())
+local mapFrame = NewFrame()
+Paths:Create(mapFrame)
 
 -- A 400 x 400 yard view around the near patrol.
 Check(Paths:IsPending(), "not pending before the first draw")
@@ -82,6 +101,20 @@ waypointMap.Invalidate()
 Check(Paths:IsPending(), "a change in Questie does not ask for a redraw")
 Paths:Draw(1150, 1150, 2, 200, 200)
 Check(#draws == 1 and restyles == 1, "a change redraws the lines instead of restyling them")
+
+-- The cursor on the path over the bare map hovers it; over another frame, or away, it does not.
+focus = mapFrame
+Paths:Hover(1150, 1150, 2)
+Check(hoveredPath == near and hoveredIcon == "icon a", "the path under the cursor is not hovered")
+Check(reach == 5, "the hover reach is not Questie's pixels at this zoom")
+focus = "an icon"
+Paths:Hover(1151, 1150, 2)
+Check(hoveredPath == nil, "a path under another frame is hovered")
+focus = mapFrame
+Paths:Hover(1500, 1500, 2)
+Check(hoveredPath == nil, "a path far from the cursor is hovered")
+Paths:Hover(nil, nil, 2)
+Check(hoveredPath == nil, "a path is hovered with the cursor off the map")
 
 -- Panned away, hidden by its icon, and past the zoom limit: the path goes.
 Paths:Draw(5000, 5000, 2, 200, 200)

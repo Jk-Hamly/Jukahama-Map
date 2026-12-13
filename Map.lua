@@ -299,6 +299,7 @@ local function TakeOverWorldMap()
   hooksecurefunc("OpenMapToUserWaypoint", OnBlizzardMapOpenedToWaypoint)
   ns.Pins:Watch()
   ns.RareScanner:Watch()
+  ns.Instance:Watch()
 end
 
 -- Brings settings saved by older versions up to date, in this profile (at login and after a

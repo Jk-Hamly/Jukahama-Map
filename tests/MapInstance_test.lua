@@ -97,7 +97,7 @@ local ns = {
     Stop = function() end,
     GetPosition = function()
       if position then
-        return position[1], position[2], position[3]
+        return position[1], position[2], position[3], 0
       end
     end,
   },
@@ -209,6 +209,27 @@ for index, wing in ipairs(direMaul.wings) do
   Check(Instance:GetWingDoor() == wing.name, ("Dire Maul: the position in %s shows %s"):format(
     wing.name, tostring(Instance:GetWingDoor())))
 end
+
+-- The player's place for the map's arrow: there with a position, far out only when zoomed out
+-- (where the arrow's ring shows), gone with no position.
+local function Zoom(delta)
+  for _ = 1, 200 do
+    frames[1].OnMouseWheel(frames[1], delta)
+    Instance:Update(0.016)
+  end
+end
+Instance:Hide()
+Instance:Show()
+Zoom(-1)
+local dx, dy, turn, isFarOut = Instance:GetPlayerPlace()
+Check(dx and dy and turn == 0 and isFarOut == true,
+  "zoomed all the way out, the player's place is not far out")
+Zoom(1)
+dx, dy, turn, isFarOut = Instance:GetPlayerPlace()
+Check(dx and isFarOut == false, "zoomed all the way in, the player's place is still far out")
+position = nil
+Instance:Update(0.016)
+Check(Instance:GetPlayerPlace() == nil, "there is a place for a player with no position")
 
 if failures > 0 then
   error(("%d check(s) failed"):format(failures))

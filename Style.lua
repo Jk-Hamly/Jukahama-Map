@@ -434,6 +434,10 @@ Style.Map = {
     QUESTS = 108,
     MARKERS = 109,
     PLAYER = 111,
+    -- The player's arrow, its ring and pulses: over the group on the world map, and over the
+    -- instance view's markers (its own level and 6 above) in the player's own instance.
+    PLAYER_ARROW = 112,
+    INSTANCE_PLAYER = 121,
     -- The instance view (MapInstance.lua), over the whole world map in dungeons and raids.
     INSTANCE = 115,
     -- Over the instance view's floors, markers and player (its own level and 6 above).
@@ -445,6 +449,10 @@ Style.Map = {
   INSTANCE_PARCHMENT = { 226 / 255, 214 / 255, 180 / 255, 1 },
   INSTANCE_FLOOR_DIM = 0.55,
   INSTANCE_ZOOM_IN_FACTOR = 0.25,
+  -- The player arrow's ring and its pulses show in their own instance (as well as on the view's
+  -- edge) once more than this share of the whole dungeon fits the view (zoomed out so far that the
+  -- arrow is easily missed).
+  INSTANCE_RING_ZOOM_SHARE = 0.5,
   -- The instance view's markers: Blizzard's minimap icons for a door and a boss.
   INSTANCE_ENTRANCE_ATLAS = "poi-door",
   INSTANCE_BOSS_ATLAS = "dungeonskull",
@@ -458,9 +466,6 @@ Style.Map = {
   -- A rare mob's ring: the same ring, desaturated, with a cool tint for silver.
   INSTANCE_RARE_RING_COLOR = { 0.92, 0.94, 1 },
   INSTANCE_BOSS_SCALE = 2,
-  -- The player's marker in their own instance (pixels): its own size, large enough to find on the
-  -- parchment whatever the group members' size setting.
-  INSTANCE_PLAYER_SIZE = 28,
   -- The instance view's floor buttons, stacked top floor highest: each rectangle's size, how
   -- much it grows under the pointer, the gap between rows, the room for its name (1F, 2F...),
   -- its colour (r, g, b, a), the floor on show's, and its glow under the pointer (added).
@@ -793,6 +798,10 @@ Style.Dungeons = {
   -- done).
   QUEST_SECTION_HEIGHT = 34,
   QUEST_ROW_HEIGHT = 40,
+  -- A quest row's extra height for its rewards line, and how long the page waits for the game to
+  -- load reward items' names before showing them.
+  QUEST_REWARD_HEIGHT = 16,
+  QUEST_ITEM_WAIT_SECONDS = 0.5,
   QUEST_ICON_SIZE = 20,
   QUEST_ICON_GAP = 8,
   -- A quest chain's name row's height (its icon's, so its first quest sits close under it) and

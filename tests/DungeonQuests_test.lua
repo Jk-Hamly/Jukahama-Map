@@ -41,6 +41,15 @@ for mapID, instance in pairs(ns.INSTANCE_QUESTS) do
         local at = quest.at
         Check(at == nil or ((at[1] == 0 or at[1] == 1) and type(at[2]) == "number"
           and type(at[3]) == "number"), where .. ": its spot is not on a continent")
+        Check(quest.start == nil or quest.start == "ender" or quest.start == "inside",
+          where .. ": its start is not ender or inside")
+        Check(quest.start ~= "ender" or at ~= nil, where .. ": an ender's spot with no spot")
+        -- Its rewards, each there only when it has one.
+        Check(quest.xp == nil or quest.xp > 0, where .. ": no experience given as a number")
+        Check(quest.money == nil or quest.money > 0, where .. ": no money given as a number")
+        for _, list in pairs({ items = quest.items, choice = quest.choice }) do
+          Check(type(list[1]) == "number", where .. ": an empty or bad reward item list")
+        end
       end
     end
   end

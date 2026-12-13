@@ -10,8 +10,10 @@ local C_QuestLog = C_QuestLog
 -- a quest in no chain standing alone, by level, from ns.INSTANCE_QUESTS (DungeonQuests.lua),
 -- only those the player's side and class can take, each with whether the player has done it, has
 -- it in their log (ready to hand in or not) or has not started it. It follows the quest log while
--- it shows. A quest with a spot on the world map lights up under the pointer, and a click takes
--- the map there.
+-- it shows. Under a quest's level: where it starts, and a line of what it gives (experience,
+-- money, items). A quest with a spot on the world map lights up under the pointer, and a click takes
+-- the map there: to another addon's marker for the quest when there is one (Questie's know where
+-- the player's own next step is), else to the data's spot.
 local QuestsPage = {}
 ns.QuestsPage = QuestsPage
 
@@ -49,10 +51,119 @@ local function IsForPlayer(row, side, classBit)
   return row.classes == 0 or bit.band(row.classes, classBit) ~= 0
 end
 
--- Takes the map to the clicked quest's spot (where it is given, else handed in).
+-- Returns the atlas spot of another addon's marker for a quest, or nil: one of Questie's icons
+-- for the quest (its giver, objectives or turn-in), else any named marker whose name holds the
+-- quest's title. Of several, the nearest to (nearX, nearY), the data's spot.
+-- shortcut: with no spot in the data the first marker found wins; pick by the player's distance
+-- if that sends the map to the wrong one.
+function QuestsPage:FindMarker(quest, nearX, nearY)
+  local bestX, bestY, bestDistance
+  local function Consider(x, y)
+    local distance = nearX and (x - nearX) ^ 2 + (y - nearY) ^ 2 or 0
+    if not bestDistance or distance < bestDistance then
+      bestX, bestY, bestDistance = x, y, distance
+    end
+  end
+  ns.Pins:ForEachIcon(function(icon, x, y)
+    for _, questID in ipairs(quest.ids) do
+      if ns.QuestieTooltips:IsQuestIcon(icon, questID) then
+        Consider(x, y)
+      end
+    end
+  end)
+  if not bestX then
+    local title = (C_QuestLog.GetTitleForQuestID(quest.ids[1]) or quest.title):lower()
+    local function Add(name, _, x, y)
+      if name:lower():find(title, 1, true) then
+        Consider(x, y)
+      end
+    end
+    ns.Pins:AddSearchMarkers(Add)
+    ns.RareScanner:AddSearchMarkers(Add)
+    ns.Gather:AddSearchMarkers(Add)
+  end
+  return bestX, bestY
+end
+
+-- Items whose names the game was asked for, and the page refresh that shows them once loaded.
+local requested = {}
+local refreshForItems
+
+-- Returns an item's name in its quality's colour, or nil while the game has none (asked for
+-- then, and the page is filled again shortly).
+local function GetItemText(itemID)
+  local name = C_Item.GetItemNameByID(itemID)
+  if not name then
+    if not requested[itemID] then
+      requested[itemID] = true
+      C_Item.RequestLoadItemDataByID(itemID)
+      if refreshForItems then
+        refreshForItems()
+      end
+    end
+    return nil
+  end
+  local color = ITEM_QUALITY_COLORS[C_Item.GetItemQualityByID(itemID) or 1]
+  return color and color.hex .. name .. "|r" or name
+end
+
+-- Returns the names of the items in a list, comma separated, or nil with none known yet.
+local function GetItemList(items)
+  local names = {}
+  for _, itemID in ipairs(items) do
+    names[#names + 1] = GetItemText(itemID)
+  end
+  return names[1] and table.concat(names, ", ")
+end
+
+-- Returns a quest's rewards in one line (experience, money, the items given, the items to pick
+-- one of), or nil for a quest with none known.
+function QuestsPage:GetRewardText(quest)
+  local parts = {}
+  if quest.xp then
+    parts[#parts + 1] = L["%s XP"]:format(BreakUpLargeNumbers(quest.xp))
+  end
+  if quest.money then
+    parts[#parts + 1] = GetCoinTextureString(quest.money)
+  end
+  if quest.items then
+    parts[#parts + 1] = GetItemList(quest.items)
+  end
+  if quest.choice then
+    local names = GetItemList(quest.choice)
+    parts[#parts + 1] = names and L["one of: %s"]:format(names)
+  end
+  return parts[1] and table.concat(parts, "  ")
+end
+
+-- Returns where a quest starts: the place its giver stands ("Zone, Subzone"), "Inside the
+-- instance", or nil when the data does not say.
+function QuestsPage:GetStartText(quest)
+  if quest.start == "inside" then
+    return L["Inside the instance"]
+  elseif quest.start or not quest.at then
+    return nil
+  end
+  local x, y = ns.Data:GetWorldAtlasPosition(quest.at[1], quest.at[2], quest.at[3])
+  local areaID, map
+  if x then
+    areaID, map = ns.Data:GetAreaAt(x, y)
+  end
+  return areaID and ns.Data:GetAreaName(map, areaID, L["%s, %s"], true) or nil
+end
+
+-- Takes the map to the clicked quest's spot: another addon's marker for it, else the data's
+-- (where it is given, else handed in).
 local function OnRowClick(row)
-  local at = row.at
-  local x, y = ns.Data:GetWorldAtlasPosition(at[1], at[2], at[3])
+  local at = row.quest.at
+  local atX, atY
+  if at then
+    atX, atY = ns.Data:GetWorldAtlasPosition(at[1], at[2], at[3])
+  end
+  local x, y = QuestsPage:FindMarker(row.quest, atX, atY)
+  if not x then
+    x, y = atX, atY
+  end
   if x then
     ns.map:ShowAtlasPosition(x, y, ns.Style.Map.WAYPOINT_LEVEL)
   end
@@ -87,19 +198,27 @@ local function InitRow(row, entry)
     row.title:SetWordWrap(false)
     row.detail = Style:CreateSpellbookText(row, book.FONT_DETAIL)
     row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -book.ENTRY_LINE_GAP)
+    row.detail:SetPoint("RIGHT")
+    row.detail:SetWordWrap(false)
     row.detail:SetAlpha(book.INACTIVE_ALPHA)
+    row.rewards = Style:CreateSpellbookText(row, book.FONT_DETAIL)
+    row.rewards:SetPoint("TOPLEFT", row.detail, "BOTTOMLEFT", 0, -book.ENTRY_LINE_GAP)
+    row.rewards:SetPoint("RIGHT")
+    row.rewards:SetWordWrap(false)
   end
   local isHeading = entry.heading ~= nil
   local isQuest = entry.quest ~= nil
   -- Only a quest with a spot on the world map takes the pointer: it alone lights up and clicks.
-  row.at = isQuest and entry.quest.at or nil
-  row:EnableMouse(row.at ~= nil)
+  row.quest = entry.quest
+  row:EnableMouse(isQuest
+    and (entry.quest.at ~= nil or QuestsPage:FindMarker(entry.quest) ~= nil))
   row.heading:SetShown(isHeading)
   row.divider:SetShown(isHeading)
   row.chain:SetShown(entry.chain ~= nil)
   row.icon:SetShown(isQuest or entry.chain ~= nil)
   row.title:SetShown(isQuest)
   row.detail:SetShown(isQuest)
+  row.rewards:SetShown(isQuest)
   if isHeading then
     row.heading:SetText(entry.heading)
     return
@@ -130,7 +249,10 @@ local function InitRow(row, entry)
   end
   local title = C_QuestLog.GetTitleForQuestID(quest.ids[1]) or quest.title
   row.title:SetText(entry.step and STEP_FORMAT:format(entry.step, title) or title)
-  row.detail:SetText(("[%d] %s"):format(quest.level, STATUS_TEXT[status]))
+  local detail = ("[%d] %s"):format(quest.level, STATUS_TEXT[status])
+  local start = QuestsPage:GetStartText(quest)
+  row.detail:SetText(start and L["%s - %s"]:format(detail, start) or detail)
+  row.rewards:SetText(QuestsPage:GetRewardText(quest) or "")
 end
 
 -- Adds a chain's quests the player can take to entries: a chain of two or more under its name,
@@ -236,7 +358,13 @@ function QuestsPage:Create(area, getInstance)
     if entry.gap then
       return Look.QUEST_CHAIN_GAP
     end
-    return entry.chain and Look.QUEST_CHAIN_HEIGHT or Look.QUEST_ROW_HEIGHT
+    if entry.chain then
+      return Look.QUEST_CHAIN_HEIGHT
+    end
+    -- A quest with rewards known has a line more.
+    local quest = entry.quest
+    local hasRewards = quest and (quest.xp or quest.money or quest.items or quest.choice)
+    return Look.QUEST_ROW_HEIGHT + (hasRewards and Look.QUEST_REWARD_HEIGHT or 0)
   end)
   page.list = list
   page.empty = Style:CreateSpellbookText(area, book.FONT_DETAIL)
@@ -255,6 +383,13 @@ function QuestsPage:Create(area, getInstance)
     if not isQueued then
       isQueued = true
       C_Timer.After(0, Refresh)
+    end
+  end
+  -- Item names the game had to load show on a refresh a moment later.
+  refreshForItems = function()
+    if not isQueued then
+      isQueued = true
+      C_Timer.After(ns.Style.Dungeons.QUEST_ITEM_WAIT_SECONDS, Refresh)
     end
   end
   area:HookScript("OnShow", function()

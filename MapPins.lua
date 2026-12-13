@@ -60,6 +60,8 @@ local middleColumn, middleRow = 0, 0
 local bucketDistance = {}
 -- Icons whose library entry changed and are yet to be taken over, moved or given back.
 local pending = {}
+-- Icons this map is fading out: moved with every zoom step, whatever the frame's time allows.
+local fading = {}
 local drawnYardsPerPixel
 -- The most zoomed-out view each addon's icons show at (the options' limits), by addon (false:
 -- an icon whose addon cannot be told), looked up once each until the settings change.
@@ -255,6 +257,7 @@ local function UpdateIcon(icon, info, isNear)
       icon:Hide()
     else
       ns.PointLayer:FadeOut(icon)
+      fading[icon] = true
     end
   end
   info.isShown = isShown
@@ -567,6 +570,19 @@ function Pins:Draw(camX, camY, yardsPerPixel, width, height, deadline)
     -(height / 2 - camY / yardsPerPixel))
   local isZoomChanged = yardsPerPixel ~= drawnYardsPerPixel
   drawnYardsPerPixel = yardsPerPixel
+  -- Icons fading out keep their spot on the map through a zoom: not left to the place queue,
+  -- which a frame's deadline can cut short (they would slide sideways).
+  if isZoomChanged then
+    for icon in pairs(fading) do
+      local info = infos[icon]
+      if info and icon:GetParent() == layer and ns.PointLayer:IsFadingOut(icon) then
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER", layer, "TOPLEFT", info.x / yardsPerPixel, -info.y / yardsPerPixel)
+      else
+        fading[icon] = nil
+      end
+    end
+  end
 
   -- The buckets touching the view, and one more all round.
   local halfWidth, halfHeight = width / 2 * yardsPerPixel, height / 2 * yardsPerPixel

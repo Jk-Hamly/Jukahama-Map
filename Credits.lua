@@ -50,7 +50,8 @@ ns.CREDITS = {
     group = "data",
     use = "WoW Forever's townsfolk, vendors and their stock, mailboxes, dungeon entrances, and "
       .. "the boats and zeppelins with their routes. Also the boss drops of the dungeons "
-      .. "ForeverDB.net has no data on yet, and the drop chances it gives none for.",
+      .. "ForeverDB.net has no data on yet, the drop chances it gives none for, and "
+      .. "the dungeon quests' rewards.",
     licence = "GPL-3.0",
     url = "github.com/foreverfraddons/forever-db",
   },
@@ -62,16 +63,6 @@ ns.CREDITS = {
       .. "entry for.",
     licence = "GPL-3.0",
     url = "github.com/cmangos/classic-db",
-  },
-  {
-    name = "Dungeon Journal (by Exehn)",
-    group = "data",
-    use = "The idea of finding the player inside instances from the game's navigation distances "
-      .. "to flight masters (written anew here, with none of its code). Also the bosses, loot "
-      .. "item IDs, quest IDs and estimated boss positions of the dungeons ForeverDB.net has no "
-      .. "data on yet: game facts only, none of its text or art.",
-    licence = "No licence stated; no code used",
-    url = "curseforge.com/wow/addons/dungeonjournal",
   },
   { name = "QuestieDB (WoW Forever)", through = "forever-db", licence = "GPL-3.0",
     url = "github.com/Questie/QuestieDB" },

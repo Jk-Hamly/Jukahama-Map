@@ -31,6 +31,9 @@ local TOGGLES = {
 }
 
 local window, mapFrame, renderer, arrow, arrowRing, seaTexture
+-- The frame the player's arrow, its ring and its pulses are on: over the group, and in the
+-- player's own instance over the instance view.
+local playerOverlay
 -- The drawings on the sea (Style.Map.SEA_ART), in its order.
 local seaArt = {}
 -- The facing the player arrow was last turned to.
@@ -278,11 +281,21 @@ end
 
 -- Places the player arrow (on the edge when off the map on show), or hides it where the player
 -- has no position on this map. The ring shows on the edge, and wherever the map is zoomed out so
--- far that the arrow is easily missed.
+-- far that the arrow is easily missed. In the instance view it is the same arrow, placed where
+-- the view has the player (MapInstance.lua), pointing the way the camera looks.
 local function UpdateArrow()
-  local playerX, playerY = Data:GetUnitPosition("player")
-  local facing = GetPlayerFacing()
-  if not playerX or not facing then
+  local dx, dy, facing, isFarOut
+  if isInstanceMode then
+    dx, dy, facing, isFarOut = Instance:GetPlayerPlace()
+  else
+    local playerX, playerY = Data:GetUnitPosition("player")
+    facing = GetPlayerFacing()
+    if playerX and facing then
+      dx, dy = (playerX - camX) / yardsPerPixel, (playerY - camY) / yardsPerPixel
+      isFarOut = yardsPerPixel > ns.Style.Map.PLAYER_RING_MIN_YARDS_PER_PIXEL
+    end
+  end
+  if not dx then
     arrow:Hide()
     arrowRing:Hide()
     pulse:Hide()
@@ -290,7 +303,6 @@ local function UpdateArrow()
   end
   pulse:Show()
   local width, height = mapFrame:GetSize()
-  local dx, dy = (playerX - camX) / yardsPerPixel, (playerY - camY) / yardsPerPixel
   local isOnEdge = Group:PlaceUnitIcon(arrow, dx, dy, width, height)
   -- On the edge the arrow sits on the line from the map's middle to the player, so the pointer
   -- aims along it. Its art points up (north); a rotation turns it anticlockwise, and the map's
@@ -303,7 +315,7 @@ local function UpdateArrow()
       -dy / length * pointerDistance)
     ringPointer:SetRotation(atan2(-dx, -dy))
   end
-  if isOnEdge or yardsPerPixel > ns.Style.Map.PLAYER_RING_MIN_YARDS_PER_PIXEL then
+  if isOnEdge or isFarOut then
     if not arrowRing:IsShown() or ringFadeOut:IsPlaying() then
       -- Appearing, or wanted back while fading out: fades in.
       ringFadeOut:Stop()
@@ -361,7 +373,7 @@ local function StopPlacePulses()
   placePulse:SetAlpha(0)
 end
 
--- Creates the search's pulse on layer (the arrow's): the player ring's art, shrinking onto its
+-- Creates the search's pulse on layer (the group's): the player ring's art, shrinking onto its
 -- place and fading out as it lands. Unseen until a place is picked.
 local function CreatePlacePulse(layer)
   local metrics = ns.Style.Map
@@ -529,6 +541,7 @@ local function UpdateHoverInfo()
     shownAreaName = areaID and Data:GetAreaName(map, areaID, L["%s, %s"], true) or nil
   end
   Coordinates:Update(cursorX, cursorY, shownAreaName)
+  ns.QuestiePaths:Hover(cursorX, cursorY, yardsPerPixel)
 end
 
 -- Names a round button in a tooltip on its left, with a toggle's state ("Center on me: On");
@@ -692,8 +705,12 @@ local function SetInstanceMode(isOn)
   end
   isInstanceMode = isOn
   ns.Style:ClosePopupsIn(mapFrame)
+  local levels = ns.Style.Map.FRAME_LEVELS
+  playerOverlay:SetFrameLevel(mapFrame:GetFrameLevel()
+    + (isOn and levels.INSTANCE_PLAYER or levels.PLAYER_ARROW))
   if isOn then
     Instance:Show()
+    UpdateArrow()
   else
     Instance:Hide()
     Redraw()
@@ -711,6 +728,8 @@ local function OnMapUpdate(_, elapsed)
   caveElapsed = caveElapsed + elapsed
   if isInstanceMode then
     Instance:Update(elapsed)
+    -- The arrow glides with every update there.
+    UpdateArrow()
     if caveElapsed >= CAVE_CHECK_INTERVAL then
       caveElapsed = 0
       if Instance:IsBrowsing() then
@@ -1311,10 +1330,13 @@ local function CreateMapWindow()
   overlay:SetFrameLevel(mapFrame:GetFrameLevel() + Style.Map.FRAME_LEVELS.PLAYER)
   Group:Create(overlay)
   -- Above the group's blips.
-  arrow = overlay:CreateTexture(nil, "OVERLAY", nil, 1)
+  playerOverlay = CreateFrame("Frame", nil, mapFrame)
+  playerOverlay:SetAllPoints()
+  playerOverlay:SetFrameLevel(mapFrame:GetFrameLevel() + Style.Map.FRAME_LEVELS.PLAYER_ARROW)
+  arrow = playerOverlay:CreateTexture(nil, "OVERLAY", nil, 1)
   arrow:SetTexture(Style.Textures.PLAYER_ARROW)
   -- The ring round the arrow on the map's edge; clicking it centres the map on the player.
-  arrowRing = CreateFrame("Button", nil, overlay)
+  arrowRing = CreateFrame("Button", nil, playerOverlay)
   arrowRing:SetPoint("CENTER", arrow)
   arrowRing:SetScript("OnClick", OnArrowRingClick)
   -- The ring, cropped to its round art and filling the button so it centres on the arrow, and
@@ -1335,7 +1357,7 @@ local function CreateMapWindow()
   arrowRing:SetScript("OnEnter", OnRingEnter)
   arrowRing:SetScript("OnLeave", OnRingLeave)
   arrowRing:Hide()
-  CreatePulse(overlay)
+  CreatePulse(playerOverlay)
   CreatePlacePulse(overlay)
   -- The ring fades in rather than popping up.
   ringFade = arrowRing:CreateAnimationGroup()

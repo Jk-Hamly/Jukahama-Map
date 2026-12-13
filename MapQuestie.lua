@@ -86,8 +86,8 @@ end
 -- settings for Questie's icons (the legend's switch, the zoom they hide at).
 -- Questie's internals (QuestieWaypoints, WaypointRenderer, WaypointMap): if an update renames
 -- them, no paths show.
--- shortcut: paths cannot be hovered here (Questie's hover reads Blizzard's map); add a hover
--- check if that is missed.
+-- shortcut: a Shift- or Ctrl-click on a path does nothing here (on Blizzard's map it reaches
+-- the NPC's icon); hand clicks to Questie's WaypointHover.Click if that is missed.
 local QuestiePaths = {}
 ns.QuestiePaths = QuestiePaths
 
@@ -100,6 +100,9 @@ local ZOOM_REDRAW_DRIFT = 0.25
 -- route -> { view, path }.
 local canvas, pathRenderer
 local drawn = {}
+-- The drawn routes as a list, for Questie's nearest-path search; and whether they changed since
+-- the last hover check, with that check's cursor.
+local targets, isHoverStale, hoverX, hoverY = {}, true, nil, nil
 -- Questie changed its paths (or how they show) since the last draw.
 local isDirty, isHooked = true, false
 -- The zoom the lines' width was drawn for, and the zoom of the last draw.
@@ -162,6 +165,8 @@ local function ReleaseAll()
     pathRenderer:Release(entry.view)
     drawn[route] = nil
   end
+  wipe(targets)
+  isHoverStale = true
 end
 
 -- True while Questie's paths changed and the map has not drawn them yet, or a zoom ended on
@@ -228,8 +233,10 @@ function QuestiePaths:Draw(camX, camY, yardsPerPixel, width, height)
       local style = { thickness = (profile.waypointWidth or 3) * drawnYardsPerPixel,
         color = waypoints.Color(path), alpha = shown.alpha, frameLevel = canvas:GetFrameLevel() }
       if isNew then
-        entry = { view = pathRenderer:Draw(entry and entry.view, { shown.atlas.points }, style),
-          path = path }
+        local atlas = shown.atlas
+        entry = { view = pathRenderer:Draw(entry and entry.view, { atlas.points }, style),
+          path = path, points = atlas.points,
+          bounds = { atlas.x0, atlas.y0, atlas.x1, atlas.y1 } }
         drawn[route] = entry
         entry.view:Show()
       else
@@ -237,6 +244,37 @@ function QuestiePaths:Draw(camX, camY, yardsPerPixel, width, height)
       end
     end
   end
+  wipe(targets)
+  for _, entry in pairs(drawn) do
+    targets[#targets + 1] = entry
+  end
+  isHoverStale = true
+end
+
+-- Tells Questie which path the cursor (in atlas yards, nil off the map) is on, as Questie's own
+-- check does on Blizzard's map: Questie then opens the NPC's tooltip on its icon and highlights
+-- its paths. Only over the bare map, so icons and buttons on top win.
+function QuestiePaths:Hover(cursorX, cursorY, yardsPerPixel)
+  if cursorX == hoverX and cursorY == hoverY and not isHoverStale then
+    return
+  end
+  local hover = GetQuestieModule(WAYPOINT_HOVER_MODULE)
+  local geometry = GetQuestieModule("WaypointGeometry")
+  local compat = GetQuestieModule("QuestieCompat")
+  if not (hover and type(hover.Set) == "function" and type(hover.Radius) == "function"
+      and geometry and type(geometry.Nearest) == "function"
+      and compat and type(compat.GetMouseFocus) == "function") then
+    return
+  end
+  hoverX, hoverY, isHoverStale = cursorX, cursorY, false
+  local nearest
+  if cursorX and targets[1] and canvas:IsShown()
+      and compat.GetMouseFocus() == canvas:GetParent() then
+    -- Questie's reach is in screen pixels.
+    nearest = geometry.Nearest(targets, cursorX, cursorY, hover.Radius() * yardsPerPixel)
+  end
+  local path = nearest and nearest.path
+  hover.Set("map", path, path and path.owner)
 end
 
 -- Creates the paths' canvas on the map, under other addons' icons.
@@ -245,4 +283,12 @@ function QuestiePaths:Create(parent)
   canvas:SetSize(1, 1)
   canvas:SetFrameLevel(parent:GetFrameLevel() + ns.Style.Map.FRAME_LEVELS.PLACES)
   canvas:Hide()
+  -- The map closed or the paths went: the hovered path's tooltip and highlight end.
+  canvas:SetScript("OnHide", function()
+    local hover = GetQuestieModule(WAYPOINT_HOVER_MODULE)
+    if hover and type(hover.Set) == "function" then
+      hover.Set("map", nil)
+    end
+    isHoverStale = true
+  end)
 end

@@ -2,7 +2,7 @@
 ## Title: Jukahama Map
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## Notes: One seamless, zoomable map of both continents, with the quest log and the dungeons and raids beside it.
-## Version: 0.2.0
+## Version: 0.2.1
 ## Dependencies: Jukahama_Map_Data
 ## SavedVariables: JukahamaMapDB
 
