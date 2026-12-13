@@ -55,7 +55,7 @@ C_Item = {
 }
 ITEM_QUALITY_COLORS = { [2] = { hex = "<g>" } }
 BreakUpLargeNumbers = function(number) return tostring(number) end
-GetCoinTextureString = function(copper) return copper .. "c" end
+GetMoneyString = function(copper) return copper .. "c" end
 Check(Page:GetRewardText({}) == nil, "a quest with no rewards has a rewards line")
 local text = Page:GetRewardText({ xp = 3300, money = 1800, items = { 1 }, choice = { 2, 3 } })
 Check(text == "3300 XP  1800c  <g>Item 1|r  one of: <g>Item 2|r", "the rewards line is " .. text)

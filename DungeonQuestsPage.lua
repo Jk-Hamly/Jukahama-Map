@@ -124,7 +124,7 @@ function QuestsPage:GetRewardText(quest)
     parts[#parts + 1] = L["%s XP"]:format(BreakUpLargeNumbers(quest.xp))
   end
   if quest.money then
-    parts[#parts + 1] = GetCoinTextureString(quest.money)
+    parts[#parts + 1] = GetMoneyString(quest.money)
   end
   if quest.items then
     parts[#parts + 1] = GetItemList(quest.items)
