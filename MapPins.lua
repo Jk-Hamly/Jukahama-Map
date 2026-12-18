@@ -14,6 +14,11 @@ local next, pairs = next, pairs
 -- is closed the icons are idle, so this map takes them over: each keeps its own look, tooltip
 -- and clicks. Whenever Blizzard's map opens (the quest log), the library takes them back, and
 -- this map reclaims them once it closes.
+-- A copy whose provider is not handed the icons (Questie's, from 12.21) is followed by the
+-- library's four public calls instead (add by world or zone position, remove one, remove all):
+-- the calls every addon using the library makes, so they outlive changes inside a copy. Such a
+-- copy lays its icons out itself (their scale and anchor, on one shared frame), so this map
+-- undoes that on the icons it holds, and puts it back as Blizzard's map opens.
 local Pins = {}
 ns.Pins = Pins
 
@@ -69,6 +74,15 @@ local addonZoomLimits = {}
 -- Icons whose SetParent is hooked, and true while this map itself moves an icon.
 local hookedIcons = {}
 local isMovingIcon = false
+-- Library copies followed by their public calls, and their addon's name where it is known; and
+-- icon -> the owner its addon added it for.
+local isFollowedLibrary, libraryNames = {}, {}
+local refs = {}
+-- The library's public calls this map needs of a copy it follows that way.
+local LIBRARY_CALLS = { "AddWorldMapIconWorld", "AddWorldMapIconMap", "RemoveWorldMapIcon",
+  "RemoveAllWorldMapIcons" }
+-- True once a copy that could not be followed has been noted in the debug log.
+local isBreakNoted = false
 
 -- Re-parents an icon without that counting as someone else taking it.
 local function MoveIcon(icon, parent)
@@ -138,6 +152,35 @@ local function OnIconReparented(icon)
   end
 end
 
+-- A library anchored one of this map's icons to its own frame again without re-parenting it (a
+-- copy that lays its icons out itself does, as Blizzard's map changes): place it again next
+-- frame. A hook on each icon's SetPoint; this map's own anchors are to its layer.
+local function OnIconAnchored(icon, _, relativeTo)
+  if not isMovingIcon and relativeTo ~= layer and infos[icon] and icon:GetParent() == layer then
+    pending[icon] = true
+  end
+end
+
+-- Notes where an icon's library had it on Blizzard's map (its frame there, its anchor and its
+-- scale), for a copy that lays its icons out itself: it will not place such an icon again.
+local function NoteHome(icon, info)
+  local parent = icon:GetParent()
+  if parent ~= layer then
+    info.homeParent = parent ~= UIParent and parent or nil
+    info.home = nil
+  end
+  if info.homeParent then
+    local point, relativeTo, relativePoint, x, y = icon:GetPoint(1)
+    if relativeTo == info.homeParent then
+      info.home = { point, relativeTo, relativePoint, x, y }
+      -- Its scale is already undone if only the anchor changed.
+      if parent ~= layer or icon:GetScale() ~= 1 then
+        info.homeScale = icon:GetScale()
+      end
+    end
+  end
+end
+
 -- Returns the library entry for an icon still on the map, or nil once it has been removed.
 local function GetIconData(icon)
   local registry = registries[providers[icon]]
@@ -168,14 +211,6 @@ local function GetOwnerName(owner)
   end
 end
 
--- Returns Questie's own library copy's provider, or nil without Questie.
-local function GetQuestieProvider()
-  local loader = _G.QuestieLoader
-  local questiePins = loader and type(loader.ImportModule) == "function"
-    and loader:ImportModule("HBDPins")
-  return questiePins and questiePins.worldmapProvider
-end
-
 -- Returns the name the library's icon list (or Questie's copy) gives an icon's owner, or nil.
 local function GetOwnerOf(icon)
   local provider = providers[icon]
@@ -186,9 +221,20 @@ local function GetOwnerOf(icon)
         return GetOwnerName(owner)
       end
     end
-  elseif provider and provider == GetQuestieProvider() then
-    return QUESTIE
+  elseif provider then
+    -- A private copy serves its own addon; else the owner the icon was added for names it.
+    return libraryNames[provider] or GetOwnerName(refs[icon])
   end
+end
+
+-- Returns the atlas point of a library entry (the library's world position, or the atlas point
+-- worked out from an icon's zone position), or nil off this map.
+local function GetEntryPosition(data)
+  if data.atlasX then
+    return data.atlasX, data.atlasY
+  end
+  -- The library stores world positions as x = yards west, y = yards north.
+  return ns.Data:GetWorldAtlasPosition(data.instanceID, data.y, data.x)
 end
 
 -- Returns the installed, loaded addon an icon belongs to, as the legend's filters name it, or
@@ -283,8 +329,7 @@ end
 
 -- Takes an icon over from the library entry data, or gives it back if this map cannot show it.
 local function ClaimIcon(icon, data)
-  -- The library stores world positions as x = yards west, y = yards north.
-  local x, y = ns.Data:GetWorldAtlasPosition(data.instanceID, data.y, data.x)
+  local x, y = GetEntryPosition(data)
   if not x then
     ReleaseIcon(icon)
     return
@@ -297,6 +342,12 @@ local function ClaimIcon(icon, data)
   if not hookedIcons[icon] then
     hookedIcons[icon] = true
     hooksecurefunc(icon, "SetParent", OnIconReparented)
+    hooksecurefunc(icon, "SetPoint", OnIconAnchored)
+  end
+  if isFollowedLibrary[providers[icon]] then
+    NoteHome(icon, info)
+    -- The copy scales each icon for Blizzard's map; here the icon's own size is its size.
+    icon:SetScale(1)
   end
   if icon:GetParent() ~= layer then
     MoveIcon(icon, layer)
@@ -342,7 +393,7 @@ local function ProcessPending(deadline)
       ClaimIcon(icon, data)
     else
       ReleaseIcon(icon)
-      entries[icon], providers[icon] = nil, nil
+      entries[icon], providers[icon], refs[icon] = nil, nil, nil
     end
     icon = next(pending)
   end
@@ -391,12 +442,16 @@ local function OnRemovePinsByRef(provider)
   end
 end
 
--- Hooks a provider on Blizzard's map if it is a HereBeDragons-Pins one: the only providers with
+-- True for a HereBeDragons-Pins provider that is handed every icon: the only providers with
 -- HandlePin and RemovePinByIcon (none of Blizzard's own have them).
+local function IsPinProvider(provider)
+  return type(provider) == "table" and type(provider.HandlePin) == "function"
+    and type(provider.RemovePinByIcon) == "function"
+end
+
+-- Hooks a provider on Blizzard's map if it is a HereBeDragons-Pins one.
 local function WatchProvider(provider)
-  if isHookedProvider[provider] or type(provider) ~= "table"
-      or type(provider.HandlePin) ~= "function"
-      or type(provider.RemovePinByIcon) ~= "function" then
+  if isHookedProvider[provider] or not IsPinProvider(provider) then
     return
   end
   isHookedProvider[provider] = true
@@ -423,13 +478,138 @@ local function QueueAllIcons()
   end
 end
 
+-- An addon added or moved an icon by its world position (x = yards west, y = yards north). A
+-- hook on a followed copy's AddWorldMapIconWorld.
+local function OnIconAddedWorld(library, ref, icon, instanceID, x, y, showFlag)
+  if type(icon) == "table" and type(instanceID) == "number" and type(x) == "number"
+      and type(y) == "number" then
+    refs[icon] = ref
+    RecordIcon(library, icon, { instanceID = instanceID, x = x, y = y,
+      worldMapShowFlag = tonumber(showFlag) })
+  end
+end
+
+-- An addon added or moved an icon by its spot on a zone's map (0-1). A hook on a followed
+-- copy's AddWorldMapIconMap.
+local function OnIconAddedMap(library, ref, icon, uiMapID, x, y, showFlag)
+  if type(icon) ~= "table" or type(uiMapID) ~= "number" or type(x) ~= "number"
+      or type(y) ~= "number" then
+    return
+  end
+  local atlasX, atlasY = ns.PointLayer:GetZonePoint(uiMapID, x, y)
+  if atlasX then
+    refs[icon] = ref
+    RecordIcon(library, icon, { atlasX = atlasX, atlasY = atlasY,
+      worldMapShowFlag = tonumber(showFlag) })
+  else
+    -- Moved to a zone this map does not show.
+    OnRemovePin(library, icon)
+  end
+end
+
+-- An addon removed an icon. A hook on a followed copy's RemoveWorldMapIcon.
+local function OnIconRemoved(library, _, icon)
+  OnRemovePin(library, icon)
+end
+
+-- An addon removed all its icons. A hook on a followed copy's RemoveAllWorldMapIcons.
+local function OnIconsRemoved(library, ref)
+  for icon, owner in pairs(providers) do
+    -- An icon read from the copy's list has no owner noted: a private copy's all go.
+    if owner == library and (refs[icon] == ref or refs[icon] == nil and libraryNames[library]) then
+      OnRemovePin(library, icon)
+    end
+  end
+end
+
+-- Follows a copy of the library (name: its addon's, for a private copy). A copy whose provider
+-- is handed the icons is followed there (WatchProvider); any other by its public calls, with the
+-- icons it already holds read once from its list. A copy with neither is noted in the debug log.
+local function FollowLibrary(library, name)
+  if type(library) ~= "table" or isFollowedLibrary[library] then
+    return
+  end
+  local provider = library.worldmapProvider
+  if IsPinProvider(provider) then
+    libraryNames[provider] = name
+    WatchProvider(provider)
+    return
+  end
+  for _, call in ipairs(LIBRARY_CALLS) do
+    if type(library[call]) ~= "function" then
+      if not isBreakNoted then
+        isBreakNoted = true
+        ns:Debug("Map icons: a copy of " .. LIBRARY .. " (" .. (name or "shared")
+          .. ") has no " .. call .. "; its icons cannot be shown")
+      end
+      return
+    end
+  end
+  isFollowedLibrary[library] = true
+  libraryNames[library] = name
+  hooksecurefunc(library, "AddWorldMapIconWorld", OnIconAddedWorld)
+  hooksecurefunc(library, "AddWorldMapIconMap", OnIconAddedMap)
+  hooksecurefunc(library, "RemoveWorldMapIcon", OnIconRemoved)
+  hooksecurefunc(library, "RemoveAllWorldMapIcons", OnIconsRemoved)
+  -- Icons added before the hooks: the copy's list, however this version offers it.
+  local list = type(library.worldmapPins) == "table" and library.worldmapPins
+  if not list and type(library.EnumerateRegisteredWorldMapIcons) == "function" then
+    local _
+    _, list = library.EnumerateRegisteredWorldMapIcons()
+  end
+  for icon, data in pairs(type(list) == "table" and list or {}) do
+    if type(icon) == "table" and type(data) == "table" and not entries[icon] then
+      OnIconAddedWorld(library, nil, icon, data.instanceID, data.x, data.y, data.worldMapShowFlag)
+    end
+  end
+end
+
+-- Follows the copies of the library that can be found by name: the shared one (LibStub) and
+-- Questie's own (a module of its loader). Called as addons load, so a copy is followed before
+-- its addon adds icons.
+local function FollowLibraries()
+  -- LibStub is the shared library loader other addons define; this addon embeds no libraries.
+  local libStub = _G.LibStub
+  FollowLibrary(libStub and libStub(LIBRARY, true))
+  local loader = _G.QuestieLoader
+  local modules = loader and loader._modules
+  if type(modules) == "table" then
+    FollowLibrary(modules.HBDPins, QUESTIE)
+  elseif loader and not isBreakNoted and C_AddOns.IsAddOnLoaded(QUESTIE) then
+    isBreakNoted = true
+    ns:Debug("Map icons: Questie's copy of " .. LIBRARY .. " was not found; its icons cannot be shown")
+  end
+end
+
+-- Blizzard's map opened. A copy that lays its icons out itself will not place the icons it
+-- already had there again: they go back to where it had them.
+local function ReturnIcons()
+  for icon, info in pairs(infos) do
+    if info.home and icon:GetParent() == layer then
+      ns.QuestieTooltips:Detach(icon)
+      EndIconFade(icon)
+      RestoreIconLevel(icon, info)
+      info.level = nil
+      isMovingIcon = true
+      icon:SetParent(info.homeParent)
+      icon:SetScale(info.homeScale)
+      icon:ClearAllPoints()
+      icon:SetPoint(unpack(info.home))
+      isMovingIcon = false
+      icon:Show()
+      pending[icon] = true
+    end
+  end
+end
+
 -- Records the icons the shared copy of the library holds, in case some were added before its
 -- provider was hooked; its icon list also settles which of them remain.
 local function ReadSharedLibrary()
-  -- LibStub is the shared library loader other addons define; this addon embeds no libraries.
+  FollowLibraries()
   local libStub = _G.LibStub
   local library = libStub and libStub(LIBRARY, true)
-  if not library or type(library.worldmapPins) ~= "table" or not library.worldmapProvider then
+  if not library or type(library.worldmapPins) ~= "table"
+      or not IsPinProvider(library.worldmapProvider) then
     return
   end
   local provider = library.worldmapProvider
@@ -454,6 +634,8 @@ function Pins:Watch()
     WatchProvider(provider)
   end
   hooksecurefunc(WorldMapFrame, "AddDataProvider", OnDataProviderAdded)
+  FollowLibraries()
+  ns.Events:Register(Pins, "ADDON_LOADED", FollowLibraries)
 end
 
 -- Orders bucket keys by distance from the middle of the view (bucketDistance).
@@ -468,6 +650,7 @@ function Pins:Create(parent)
   layer:SetFrameLevel(parent:GetFrameLevel() + ns.Style.Map.FRAME_LEVELS.ADDON_ICONS)
   -- Blizzard's map gives the library's icons back to it as it closes; take them over again.
   WorldMapFrame:HookScript("OnHide", QueueAllIcons)
+  WorldMapFrame:HookScript("OnShow", ReturnIcons)
 end
 
 -- True while Blizzard's map is open and so has the library's icons.
@@ -529,7 +712,7 @@ function Pins:ForEachIcon(fn)
   for icon in pairs(entries) do
     local data = GetIconData(icon)
     if data then
-      local x, y = ns.Data:GetWorldAtlasPosition(data.instanceID, data.y, data.x)
+      local x, y = GetEntryPosition(data)
       if x then
         fn(icon, x, y)
       end
@@ -654,6 +837,20 @@ function Pins:Draw(camX, camY, yardsPerPixel, width, height, deadline)
       break
     end
     placeIndex = placeIndex + 1
+  end
+  -- A zoom step the deadline cut short (thousands of icons, as a zoom passes their limit): the
+  -- shown icons not reached yet are still placed now, so they all move with the zoom and all
+  -- start fading in the same frame, not in batches. Hidden ones wait for their turn.
+  if isZoomChanged then
+    for index = placeIndex, #placeQueue do
+      for icon in pairs(buckets[placeQueue[index]] or {}) do
+        local info = infos[icon]
+        if info.isShown and info.placedAt ~= drawnYardsPerPixel then
+          UpdateIcon(icon, info, true)
+          info.placedAt = drawnYardsPerPixel
+        end
+      end
+    end
   end
   if placeIndex > #placeQueue then
     wipe(placeQueue)
