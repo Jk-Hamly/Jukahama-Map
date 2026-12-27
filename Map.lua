@@ -299,6 +299,7 @@ local function TakeOverWorldMap()
   hooksecurefunc("OpenMapToUserWaypoint", OnBlizzardMapOpenedToWaypoint)
   ns.Pins:Watch()
   ns.RareScanner:Watch()
+  ns.Wuber:Watch()
   ns.Instance:Watch()
 end
 
@@ -356,11 +357,14 @@ function Module:OnEnable()
   self:RegisterEvent("ADDON_LOADED", "OnAddOnLoaded")
 end
 
--- Hooks Blizzard's map toggle once its addon has loaded, and RareScanner's map icons once it has.
+-- Hooks Blizzard's map toggle once its addon has loaded, and RareScanner's map icons and
+-- Wuber's drivers once theirs have.
 function Module:OnAddOnLoaded(_, loadedName)
   if loadedName == BLIZZARD_MAP_ADDON then
     TakeOverWorldMap()
   elseif loadedName == ns.RareScanner.ADDON then
     ns.RareScanner:Watch()
+  elseif loadedName == ns.Wuber.ADDON then
+    ns.Wuber:Watch()
   end
 end

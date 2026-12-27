@@ -70,6 +70,7 @@ end
 -- icons are their addons' own frames, at the size those give them).
 local SIZED_ADDONS = {
   [ns.Gather.ADDON] = true, [ns.HandyNotes.ADDON] = true, [ns.RareScanner.ADDON] = true,
+  [ns.Wuber.ADDON] = true,
 }
 
 -- Returns a function reading one setting (a key of db, or of db.iconSizes), so its control
@@ -323,7 +324,7 @@ local function BuildIconsPage(panel)
   Options:AddHeading(layout, L["Other addons' icons"], "HEADER")
   Options:AddDescription(layout, L["Icons other addons put on the map. Each addon found so far "
     .. "has its own settings below; until you change one, it follows these. The map draws "
-    .. "GatherMate2's, HandyNotes' and RareScanner's icons itself, so it can size them; other "
+    .. "GatherMate2's, HandyNotes', RareScanner's and Wuber's icons itself, so it can size them; other "
     .. "addons' icons keep the size their addon gives them."])
   -- The addons below with no setting of their own follow these two, so their controls are set
   -- again as these change.
@@ -332,7 +333,7 @@ local function BuildIconsPage(panel)
       Module:SetMapSetting("addonIconScale", scale)
       Options:RefreshPages()
     end,
-    L["The size of GatherMate2, HandyNotes and RareScanner icons on the map, in percent of "
+    L["The size of GatherMate2, HandyNotes, RareScanner and Wuber icons on the map, in percent of "
       .. "their own, where the addon has no size of its own set below."])
   Options:AddStepSliders(layout, GetStopNames(stops), { {
     label = L["Hide when zoomed out past"],

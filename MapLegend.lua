@@ -264,7 +264,7 @@ end
 -- installed, loaded addons whose icons this map shows, and no others.
 local function GetAddons()
   local names = ns.Pins:GetAddons()
-  for _, source in ipairs({ ns.Gather, ns.HandyNotes, ns.RareScanner }) do
+  for _, source in ipairs({ ns.Gather, ns.HandyNotes, ns.RareScanner, ns.Wuber }) do
     if source:IsAvailable() and C_AddOns.IsAddOnLoaded(source.ADDON)
         and not tContains(names, source.ADDON) then
       names[#names + 1] = source.ADDON

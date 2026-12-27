@@ -429,6 +429,7 @@ local function Redraw(isOpening)
   Gather:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   HandyNotes:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   RareScanner:Draw(camX, camY, yardsPerPixel, width, height, deadline)
+  ns.Wuber:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   Places:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   Legend:Draw(camX, camY, yardsPerPixel, width, height, deadline)
   Markers:Draw(camX, camY, yardsPerPixel, width, height)
@@ -774,7 +775,7 @@ local function OnMapUpdate(_, elapsed)
   end
   if isMoved or Tiles:IsPending(renderer) or Pins:IsPending() or Legend:IsPending()
       or Gather:IsPending() or Places:IsPending() or HandyNotes:IsPending()
-      or RareScanner:IsPending() or ns.QuestiePaths:IsPending() then
+      or RareScanner:IsPending() or ns.Wuber:IsPending() or ns.QuestiePaths:IsPending() then
     Redraw()
   end
   -- The arrow turns every frame, at the game's frame rate; its place follows at TRACK_INTERVAL.
@@ -1319,6 +1320,7 @@ local function CreateMapWindow()
   Gather:Create(mapFrame)
   HandyNotes:Create(mapFrame)
   RareScanner:Create(mapFrame)
+  ns.Wuber:Create(mapFrame)
   Places:Create(mapFrame)
   minYardsPerPixel = Data.finestYardsPerPixel
   Pins:Create(mapFrame)

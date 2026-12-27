@@ -56,6 +56,15 @@ ns.CREDITS = {
     url = "github.com/foreverfraddons/forever-db",
   },
   {
+    name = "OneForAll",
+    group = "data",
+    use = "The bosses, their drops with drop chances, and the quests of the dungeons "
+      .. "ForeverDB.net has no data on yet, and the bosses, drops and quests it lacks in the "
+      .. "others. By Smoergi.",
+    licence = "GPL-3.0-or-later",
+    url = "curseforge.com/wow/addons/oneforall-forever",
+  },
+  {
     name = "cMaNGOS classic-db",
     group = "data",
     use = "What each NPC does, vendors' stock, dungeons' levels, where instance entrances lead, "

@@ -1,9 +1,8 @@
 """Reads Dungeon Journal's data (the Dungeon Journal addon by Exehn, ForeverDungeonJournal,
-https://www.curseforge.com/wow/addons/dungeonjournal; no licence stated) for the instances
-ForeverDB.net has nothing on yet, at the user's direction: game facts only (level ranges, boss
-names in order, the item IDs each drops, the trash's item IDs, quest IDs and their side), none of
-its own text (descriptions, notes, objectives). Used by build_dungeon_loot.py and
-build_dungeon_quests.py, given its Data/Dungeons.lua (in the addon's folder).
+https://www.curseforge.com/wow/addons/dungeonjournal; no licence stated) to confirm what the
+other sources give, at the user's direction (2026-12-19): nothing read here may be written into
+the addon's data. Used by build_dungeon_loot.py's check, given its Data/Dungeons.lua (in the
+addon's folder).
 """
 import re
 

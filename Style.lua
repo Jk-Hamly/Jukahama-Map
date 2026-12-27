@@ -590,6 +590,8 @@ Style.Map = {
   -- RareScanner's copied icons.
   HANDYNOTES_NODE_SIZE = 12,
   RARE_NODE_SIZE = 20,
+  -- Wuber's drivers.
+  WUBER_NODE_SIZE = 20,
   -- The zooms a kind of marker can be hidden past (the map options' "Hide when zoomed out
   -- past"), in order, each the most zoomed-out view (yards per pixel) it still shows at: a town
   -- fills the map, a zone, a region of zones, a continent; "never" has none.

@@ -14,8 +14,10 @@ ui-ej-boss-<name>), found by name in the community listfile
 (https://github.com/wowdev/wow-listfile/releases/latest/download/community-listfile.csv); a boss
 without one shows the guide's question-mark portrait.
 
-Each boss's drops are only its own: an item stays when ForeverDB records it from no other boss
-and no instance's trash, and cMaNGOS classic-db (its dump,
+Each boss's drops are only its own: an item stays when ForeverDB records it from no instance's
+trash and from no other boss, or from this boss at least STRAY_RATIO times as often as from any
+other (players' records hold strays: one kill's item noted under the wrong boss must not take a
+real drop off both; an item several bosses drop about as often stays off them all), and cMaNGOS classic-db (its dump,
 Full_DB/ClassicDB_1_12_1_z2815.sql.gz, GPL-3.0: creature_loot_template, through its references)
 has it dropping from at most WORLD_DROP_CREATURES creatures; more is a world drop that players
 happened to see from this boss. Forever's own items, unknown to cMaNGOS, are judged by ForeverDB
@@ -30,17 +32,27 @@ instance per wing (build_map_places.py's WINGS, MapGen's wings, which the map sp
 each with its own bosses and level range; the wings keep the instance's map table ID.
 
 An instance MapGen has a floor map of (the map data addon's Dungeons.lua) that ForeverDB.net
-has nothing on yet comes from Dungeon Journal's data (read_dungeon_journal.py, at the user's
-direction): its level range, bosses in order and the item IDs each drops, chances unknown (0),
-with forever-db's drops of each boss's creature added (uncommon and better only: no quest items,
-keys or pouches); an item several of its bosses drop is listed under each, as Dungeon Journal
-shows its shared loot.
+has nothing on yet comes from OneForAll's data (read_oneforall.py; the addon by Smoergi,
+GPL-3.0-or-later, at the user's direction): its level range, bosses in order, rare mobs, the item
+IDs each drops and its drop chances (0 where it has none), with forever-db's drops of each boss's
+creature added (uncommon and better only). One in neither is left out, and reported.
+An instance OneForAll does not have is not open to players yet (the user, 2026-12-19: such as
+the 40-player raids ForeverDB.net lists from Classic's data): given OneForAll, it is left out.
+
+OneForAll also gives the bosses the other instances lack (a boss ForeverDB.net does not list,
+such as one with no kills recorded yet): each with the items OneForAll lists under it alone and
+neither a boss nor the trash here has, after the boss before it there; a boss left with no item
+is not added, and one whose name is another spelling of a boss here (SAME_BOSS, BOSS_ALIASES) is
+that boss: it takes those items when it has none yet.
+
+Dungeon Journal (the addon by Exehn; no licence stated) is read only to confirm, never copied
+from, at the user's direction (2026-12-19): given its Data/Dungeons.lua, the build prints where
+its bosses' items disagree with what was built, and nothing of it reaches the output.
 
 Rare mobs inside instances (Places.lua's bosses marked rare, built first by build_map_places.py
 from cMaNGOS: rare and rare elite creatures with no encounter) are marked rare; one ForeverDB.net
 has no loot for comes after its instance's bosses, with its own drops from cMaNGOS's loot tables
 (chances as cMaNGOS gives them; an item more than WORLD_DROP_CREATURES creatures drop left out).
-Dungeon Journal's rares (its rare = true) are marked too.
 
 Kept: dungeons and raids, their level range, bosses, their portrait, each
 boss's own items, with their drop chance ("item:chance;...", chance 0 when unknown). Left out:
@@ -48,8 +60,11 @@ shared and world drops, the trash's drops (worked out, to keep them off the boss
 written: the addon shows none), kill counts, vendors. Run from
 anywhere:
   python -I tools/build_dungeon_loot.py path/to/community-listfile.csv path/to/ClassicDB.sql[.gz]
-    [path/to/ForeverDungeonJournal/Data/Dungeons.lua [path/to/forever-db/forever.json.gz]]
+    [path/to/ForeverDungeonJournal/Data/Dungeons.lua [path/to/forever-db/forever.json.gz
+    [path/to/AddOns/OneForAll]]]
+("" for a path leaves that source out.)
 """
+import difflib
 import gzip
 import json
 import os
@@ -61,6 +76,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_map_places  # noqa: E402
 from build_map_places import WINGS, normalize, read_dungeon_maps, read_tables  # noqa: E402
 import read_dungeon_journal  # noqa: E402
+import read_oneforall  # noqa: E402
 
 SITE = "https://foreverdb.net/"
 MANIFEST = SITE + "downloads/addon-manifest.json"
@@ -95,6 +111,16 @@ INSTANCE = re.compile(r'^    \{ (?:id = (\d+), )?name = ' + STRING + r', kind = 
 BOSS = re.compile(r'^        \{ (?:npc = (\d+), )?name = ' + STRING + r', loot = ' + STRING)
 TRASH = re.compile(r'^      trash = ' + STRING)
 PORTRAIT_FILE = re.compile(r"^(\d+);interface/encounterjournal/ui-ej-boss-(.+)\.blp$")
+
+
+# Two boss names this alike (difflib's ratio) are one boss spelt two ways.
+SAME_BOSS = 0.8
+# OneForAll's boss -> the boss here it is, where the names do not show it.
+BOSS_ALIASES = {"Sylvestris Dusksong": "Sylvestris and Stormwraith"}
+
+# A boss keeps an item another boss is recorded with when it drops this many times as often
+# from it: below that the item is taken as shared loot, not a stray record.
+STRAY_RATIO = 3
 
 
 def fetch(url):
@@ -193,7 +219,7 @@ def parse(text, portraits, droppers):
             _, boss, loot = match.groups()
             drops = [drop.split(":") for drop in loot.split(";") if drop]
             for fields in drops:
-                sources.setdefault(fields[0], set()).add((current[0], boss))
+                sources.setdefault(fields[0], {})[(current[0], boss)] = float(fields[1] or 0)
             portrait = portraits.get(tight(PORTRAIT_NAMES.get(boss, boss)), 0)
             current[3].append([boss, portrait, drops])
             continue
@@ -201,12 +227,22 @@ def parse(text, portraits, droppers):
         if match:
             for drop in filter(None, match.group(1).split(";")):
                 fields = drop.split(":")
-                sources.setdefault(fields[0], set()).add((current[0], None))
+                sources.setdefault(fields[0], {})[(current[0], None)] = 0
                 current[5].append(fields)
+
+    def is_own(item, key):
+        """True when the item is this boss's alone, or its far more often than any other boss's
+        (and no trash's): the others are strays in players' records."""
+        found = sources[item]
+        if len(found) == 1:
+            return True
+        return all(other[1] is not None and chance * STRAY_RATIO <= found[key]
+                   for other, chance in found.items() if other != key)
+
     for instance in instances:
         bosses = instance[3]
         for boss in bosses:
-            own = [fields for fields in boss[2] if len(sources[fields[0]]) == 1
+            own = [fields for fields in boss[2] if is_own(fields[0], (instance[0], boss[0]))
                    and droppers.get(int(fields[0]), (0,))[0] <= WORLD_DROP_CREATURES]
             boss[2] = loot_string(own)
         trash = [fields for fields in instance[5]
@@ -399,30 +435,27 @@ def fill_chances(instances, forever_path):
     return counts
 
 
-def add_journal_instances(instances, portraits, journal_path, forever_path=None):
+def add_oneforall_instances(instances, portraits, oneforall_path, forever_path=None):
     """Adds, in level order, each instance MapGen has a floor map of and the loot has not, from
-    Dungeon Journal's data when it has it, with forever-db's drops of each boss; reports the
-    rest."""
+    OneForAll's data when it has it, with forever-db's drops of each boss by name."""
     creature_drops = read_creature_drops(forever_path) if forever_path else {}
     known = {instance[4] for instance in instances}
-    journal = {normalize(name): name for name in read_dungeon_journal.names(journal_path)}
+    theirs = {normalize(name): entry for name, entry in read_oneforall.read(oneforall_path).items()}
     for map_id, (name, _) in sorted(read_dungeon_maps().items()):
-        if map_id in known:
+        entry = theirs.get(normalize(name))
+        if map_id in known or not entry:
             continue
-        source = journal.get(normalize(name))
-        entry = source and read_dungeon_journal.read_instance(journal_path, source)
-        if not entry:
-            print("%s (%d): no loot in either source" % (name, map_id))
-            continue
-        levels, bosses, trash = read_dungeon_journal.loot_of(entry)
+        levels, bosses, trash, _ = entry
         rows = []
-        for boss, creature, items, is_rare in bosses:
-            # Dungeon Journal's creature, else any of that name (it may name another of its IDs).
-            found = creature_drops.get(creature) or creature_drops.get(boss.lower(), ())
-            items = items + [item for item in found if item not in items]
-            rows.append([boss.replace('"', '\\"'),
+        for boss, drops, is_rare in bosses:
+            listed = {item for item, _ in drops}
+            # The name is as its Lua source escapes it, as the output wants it.
+            drops = drops + [(item, 0)
+                             for item in creature_drops.get(boss.replace('\\"', '"').lower(), ())
+                             if item not in listed]
+            rows.append([boss,
                          portraits.get(tight(PORTRAIT_NAMES.get(boss, boss)), 0),
-                         ";".join("%d:0" % item for item in items), is_rare])
+                         loot_string([[str(item), chance] for item, chance in drops]), is_rare])
         low = int(re.match(r"\d+", levels).group(0)) if re.match(r"\d+", levels) else 0
         # An instance with no level range yet (ForeverDB.net's newest raids) stays last.
         at = next((i for i, other in enumerate(instances)
@@ -430,7 +463,96 @@ def add_journal_instances(instances, portraits, journal_path, forever_path=None)
                   len(instances))
         instances.insert(at, [name, "dungeon", levels, rows, map_id,
                               ";".join("%d:0" % item for item in trash)])
-        print("%s (%d): from Dungeon Journal, %d bosses" % (name, map_id, len(rows)))
+        print("%s (%d): from OneForAll, %d bosses" % (name, map_id, len(rows)))
+
+
+def drop_unreleased(instances, oneforall_path):
+    """Takes out the instances OneForAll does not have (not open to players yet); reports them."""
+    released = {normalize(n) for name in read_oneforall.read(oneforall_path)
+                for n in read_oneforall.names_of(name)}
+    for instance in [i for i in instances if normalize(i[0]) not in released]:
+        instances.remove(instance)
+        print("%s (%d): not in OneForAll (not open yet), left out" % (instance[0], instance[4]))
+
+
+def is_same_boss(one, other):
+    """True when two boss names are the same boss's: equal, one inside the other ("Kirtonos",
+    "Kirtonos the Herald"), or nearly equal ("Gelihast", "Geilhast")."""
+    one, other = tight(one), tight(other)
+    return one in other or other in one \
+        or difflib.SequenceMatcher(None, one, other).ratio() >= SAME_BOSS
+
+
+def add_oneforall_bosses(instances, portraits, oneforall_path):
+    """Adds to each instance the bosses OneForAll has and it lacks, with the items that are
+    theirs alone there and neither a boss's nor the trash's here, and gives a boss here with no
+    loot the same; reports both."""
+    theirs = {}
+    for name, entry in read_oneforall.read(oneforall_path).items():
+        # A wing of theirs that is one instance here: its bosses after the wing's before it.
+        theirs.setdefault(normalize(read_oneforall.names_of(name)[0]), []).extend(entry[1])
+    for instance in instances:
+        bosses = theirs.get(normalize(instance[0]))
+        if not bosses:
+            continue
+        taken = {drop.split(":")[0] for loot in [boss[2] for boss in instance[3]] + [instance[5]]
+                 for drop in loot.split(";") if drop}
+        listed = {}
+        for _, drops, _ in bosses:
+            for item, _ in drops:
+                listed[item] = listed.get(item, 0) + 1
+        at = 0
+        for boss, drops, is_rare in bosses:
+            plain = boss.replace('\\"', '"')
+            known = BOSS_ALIASES.get(plain, plain)
+            found = next((i for i, own in enumerate(instance[3])
+                          if is_same_boss(own[0].replace('\\"', '"'), known)), None)
+            own = [[str(item), chance] for item, chance in drops
+                   if listed[item] == 1 and str(item) not in taken]
+            if found is not None:
+                at = found + 1
+                if own and not instance[3][found][2]:
+                    instance[3][found][2] = loot_string(own)
+                    print("%s: %s takes %d items from OneForAll" % (instance[0], known, len(own)))
+                continue
+            if not own:
+                continue
+            instance[3].insert(at, [boss, portraits.get(tight(PORTRAIT_NAMES.get(plain, plain)), 0),
+                                    loot_string(own), is_rare])
+            at += 1
+            print("%s: %s added from OneForAll, %d items" % (instance[0], plain, len(own)))
+
+
+def confirm_with_journal(instances, journal_path):
+    """Prints how the built loot compares with Dungeon Journal's: the instances MapGen has a floor
+    map of that the loot lacks, and each built item Dungeon Journal lists under another boss of
+    the same instance. Reads only; nothing of Dungeon Journal's is kept."""
+    known = {instance[4] for instance in instances}
+    for map_id, (name, _) in sorted(read_dungeon_maps().items()):
+        if map_id not in known:
+            print("%s (%d): no loot in ForeverDB.net yet, left out" % (name, map_id))
+    journal = {normalize(name): name for name in read_dungeon_journal.names(journal_path)}
+    agreed = checked = 0
+    for instance in instances:
+        source = journal.get(normalize(instance[0]))
+        entry = source and read_dungeon_journal.read_instance(journal_path, source)
+        if not entry:
+            continue
+        theirs = {}
+        for boss, _, items, _ in read_dungeon_journal.loot_of(entry)[1]:
+            for item in items:
+                theirs.setdefault(item, set()).add(boss.lower())
+        for boss in instance[3]:
+            for drop in filter(None, boss[2].split(";")):
+                holders = theirs.get(int(drop.split(":")[0]))
+                if holders:
+                    checked += 1
+                    if boss[0].replace('\\"', '"').lower() in holders:
+                        agreed += 1
+                    else:
+                        print("  check: %s, item %s: ours %s, Dungeon Journal %s" % (
+                            instance[0], drop.split(":")[0], boss[0], ", ".join(sorted(holders))))
+    print("Dungeon Journal agrees on %d of %d items both list" % (agreed, checked))
 
 
 def write(instances, version, notice):
@@ -442,16 +564,16 @@ def write(instances, version, notice):
         "-- Data version %s, GPL-3.0 with ForeverDB.net's attribution term; world drops told"
         % version,
         "-- apart with cMaNGOS classic-db (GPL-3.0), which gives the drops of the rare mobs",
-        "-- ForeverDB.net has no entry for. Instances ForeverDB.net has nothing on yet:",
-        "-- their bosses and item IDs from Dungeon Journal (by Exehn; game facts only, chances",
-        "-- unknown), with forever-db's drops of each boss (GPL-3.0). Generated by",
+        "-- ForeverDB.net has no entry for. Instances ForeverDB.net has nothing on yet: their",
+        "-- bosses, item IDs and drop chances from OneForAll (by Smoergi, GPL-3.0-or-later; game",
+        "-- facts only), with forever-db's drops of each boss (GPL-3.0). Generated by",
         "-- tools/build_dungeon_loot.py;",
         "-- never edit by hand.",
         "-- Every dungeon and raid in level order: its instance's map table ID (0 unknown), its",
         "-- level range and its bosses in order, each",
         "-- with its portrait (the Adventure Guide's file, when it has one), rare = true for a",
         "-- rare mob (no encounter of its own), and the drops that",
-        "-- are its own (no other boss's, no world drops),",
+        "-- are its own (no other boss's, or its far more often; no world drops),",
         "-- \"item:chance;...\" (chance in percent, 0 when unknown; where the sources above give",
         "-- none, as players saw it in forever-db's recorded drops).",
         "ns.BOSS_LOOT = {",
@@ -471,7 +593,7 @@ def write(instances, version, notice):
         handle.write("\n".join(lines) + "\n")
 
 
-def main(listfile, dump, journal_path=None, forever_path=None):
+def main(listfile, dump, journal_path=None, forever_path=None, oneforall_path=None):
     version, (url,) = data_urls("Data/Loot.lua")
     text = fetch(url)
     notice = text.splitlines()[0]
@@ -485,11 +607,15 @@ def main(listfile, dump, journal_path=None, forever_path=None):
     instances = split_wings(instances)
     if not instances or not all(instance[3] for instance in instances):
         raise SystemExit("the loot file's layout changed: an instance has no bosses")
-    if journal_path:
-        add_journal_instances(instances, portraits, journal_path, forever_path)
+    if oneforall_path:
+        add_oneforall_bosses(instances, portraits, oneforall_path)
+        add_oneforall_instances(instances, portraits, oneforall_path, forever_path)
+        drop_unreleased(instances, oneforall_path)
     if forever_path:
         print("drop chances from forever-db: %d filled, %d still unknown"
               % tuple(fill_chances(instances, forever_path)))
+    if journal_path:
+        confirm_with_journal(instances, journal_path)
     write(instances, version, notice)
     bosses = [b for instance in instances for b in instance[3]]
     trash = sum(len(instance[5].split(";")) for instance in instances if instance[5])
@@ -498,6 +624,6 @@ def main(listfile, dump, journal_path=None, forever_path=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4, 5):
+    if len(sys.argv) not in (3, 4, 5, 6):
         raise SystemExit(__doc__)
     main(*sys.argv[1:])

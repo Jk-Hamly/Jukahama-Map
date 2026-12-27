@@ -6,8 +6,9 @@ The addon's code is under the MIT License (LICENSE.txt). Some of its data files 
   under the GNU General Public License v3.0 (https://www.gnu.org/licenses/gpl-3.0.html) with
   ForeverDB.net's attribution term (GPL-3.0 section 7(b)): any reuse must keep this credit.
   They also hold data from cMaNGOS classic-db (https://github.com/cmangos/classic-db, GPL-3.0)
-  and forever-db (https://github.com/foreverfraddons/forever-db, GPL-3.0). These two files are
-  under the GPL-3.0, not the MIT License.
+  and forever-db (https://github.com/foreverfraddons/forever-db, GPL-3.0), and data from the
+  OneForAll addon by Smoergi (https://www.curseforge.com/wow/addons/oneforall-forever,
+  GPL-3.0-or-later). These two files are under the GPL-3.0, not the MIT License.
 - InstanceAnchors.lua: flight master positions from World of Warcraft: Forever's client
   tables (TaxiNodes, read through https://wago.tools), Blizzard Entertainment's game data.
 

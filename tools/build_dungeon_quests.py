@@ -22,12 +22,17 @@ each needs first, in the order they are done; a quest in no chain stands alone),
 their first quest's level; each row its quest IDs (one, or the choices of an exclusive group such as Naxxramas's three by
 reputation, any of which counts), title, level, side ("a", "h" or "" for both) and classes mask
 (0: every class). An instance MapGen has a floor map of (the map data addon's Dungeons.lua) that
-ForeverDB.net lists no quests for yet takes its quest IDs from Dungeon Journal's data
-(read_dungeon_journal.py, at the user's direction), described from ForeverDB.net's quest files
-where they have them (else Dungeon Journal's title, level and side).
+ForeverDB.net lists no quests for yet takes its quest IDs from OneForAll's data
+(read_oneforall.py; the addon by Smoergi, GPL-3.0-or-later, at the user's direction), described
+from ForeverDB.net's quest files where they have them (else OneForAll's title, level and side).
+
+An instance OneForAll does not have is not open to players yet (the user, 2026-12-19):
+build_dungeon_loot.py leaves it out, and an instance with no loot page is left out here.
+OneForAll also gives each other instance the quests it ties to it that none of the sources
+above does (a wing's go to its instance); only ones the game client has.
 
 Given the other sources too, each instance also takes the quests they tie to it that
-ForeverDB.net does not list: Dungeon Journal's for that instance, and those forever-db
+ForeverDB.net does not list: those forever-db
 (forever.json.gz, GPL-3.0) or cMaNGOS classic-db (its dump, GPL-3.0) file under the instance's
 own zone; only ones the game client has (its QuestV2 table, Blizzard's game data, as CSV from
 https://wago.tools/db2/QuestV2/csv?build=<Forever's build>; it leaves out repeatable quests, so
@@ -36,8 +41,11 @@ ID, yards north and west): where forever-db, else cMaNGOS, has the NPC or object
 it, else the one it is handed in to; a quest given and handed in inside an instance has none.
 The same two databases' links between quests (a quest needed first, a
 quest that leads to the next) join chains ForeverDB.net's files leave apart. Run from anywhere:
-  python -I tools/build_dungeon_quests.py [path/to/ForeverDungeonJournal/Data/Dungeons.lua
-    [path/to/forever.json.gz path/to/ClassicDB.sql.gz path/to/QuestV2.csv]]
+  python -I tools/build_dungeon_quests.py
+    [path/to/forever.json.gz path/to/ClassicDB.sql.gz path/to/QuestV2.csv
+    [path/to/AddOns/OneForAll]]
+Dungeon Journal's data is not read here (2026-12-19, at the user's direction: nothing is copied
+from it).
 """
 import gzip
 import json
@@ -48,7 +56,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_dungeon_loot import data_urls, fetch  # noqa: E402
 from build_map_places import normalize, read_dungeon_maps, read_tables  # noqa: E402
-import read_dungeon_journal  # noqa: E402
+import read_oneforall  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "DungeonQuests.lua")
 FILES = ("Data/Dungeons.lua", "Data/QuestForever.lua", "Data/QuestClassic.lua")
@@ -184,7 +192,7 @@ def read_others(forever_path, dump_path, client_path):
     return leads, zones, info, client, spots, starts, rewards
 
 
-def main(journal_path=None, forever_path=None, dump_path=None, client_path=None):
+def main(forever_path=None, dump_path=None, client_path=None, oneforall_path=None):
     leads, zones, info, client, spots, starts, rewards = \
         read_others(forever_path, dump_path, client_path) \
         if forever_path else ({}, {}, {}, set(), {}, {}, {})
@@ -194,14 +202,14 @@ def main(journal_path=None, forever_path=None, dump_path=None, client_path=None)
     forever = read_rows(forever_text, "qfQuests")
     classic = read_rows(classic_text, "qcQuests")
 
-    journal_quests = {}
+    other_quests = {}
 
     def describe(quest):
-        """Returns (title, level, side, classes) from Forever's data, then Classic's, then
-        Dungeon Journal's."""
+        """Returns (title, level, side, classes) from Forever's data, then Classic's, then the
+        other sources'."""
         f, c = forever.get(quest), classic.get(quest)
-        if not (field(f, 0) or field(c, 0)) and quest in journal_quests:
-            title, level, side = journal_quests[quest]
+        if not (field(f, 0) or field(c, 0)) and quest in other_quests:
+            title, level, side = other_quests[quest]
             return title, level, side, 0
         title = field(f, 0) or field(c, 0)
         # Forever's data says 0 where its cache has no level.
@@ -307,35 +315,36 @@ def main(journal_path=None, forever_path=None, dump_path=None, client_path=None)
         q = re.search(r'[,{]q="([^"]*)"', "{" + rest)
         instances[map_id] = (name, ids(q.group(1) if q else ""))
 
-    if journal_path:
-        journal = {normalize(n): n for n in read_dungeon_journal.names(journal_path)}
+    their_quests = {}
+    if oneforall_path:
+        theirs = {normalize(n): entry for n, entry in read_oneforall.read(oneforall_path).items()}
+        known = {normalize(name) for name, _ in instances.values()}
+        for name, entry in read_oneforall.read(oneforall_path).items():
+            # Its wings' quests go to the instance the other sources keep whole.
+            home = next((normalize(n) for n in read_oneforall.names_of(name)
+                         if normalize(n) in known), None)
+            their_quests.setdefault(home, []).extend(entry[3])
         for map_id, (name, _) in read_dungeon_maps().items():
-            if instances.get(map_id, ("", []))[1]:
+            found = theirs.get(normalize(name), ((), (), (), ()))[3]
+            if instances.get(map_id, ("", []))[1] or not found:
                 continue
-            source = journal.get(normalize(name))
-            entry = source and read_dungeon_journal.read_instance(journal_path, source)
-            found = read_dungeon_journal.quests_of(entry) if entry else []
             for quest, title, level, side in found:
-                journal_quests[quest] = (title, level, side)
-            if found:
-                instances[map_id] = (name, [q[0] for q in found])
-                print("%s (%d): %d quests from Dungeon Journal" % (name, map_id, len(found)))
+                other_quests[quest] = (title, level, side)
+            instances[map_id] = (name, [q[0] for q in found])
+            print("%s (%d): %d quests from OneForAll" % (name, map_id, len(found)))
 
     if forever_path:
         # The quests the other sources tie to each instance that it does not list yet.
         for map_id, (name, quests) in sorted(instances.items()):
             found = set(zones.get(normalize(name), ())) \
                 | set(zones.get(normalize(ZONE_NAMES.get(name, "")), ()))
-            source = journal.get(normalize(name))
-            entry = source and read_dungeon_journal.read_instance(journal_path, source)
-            for quest, title, level, side in read_dungeon_journal.quests_of(entry) if entry \
-                    else ():
+            for quest, title, level, side in their_quests.get(normalize(name), ()):
                 found.add(quest)
-                journal_quests.setdefault(quest, (title, level, side))
+                other_quests.setdefault(quest, (title, level, side))
             added = sorted(q for q in found if q in client and q not in quests)
             for quest in added:
                 if quest in info:
-                    journal_quests.setdefault(quest, info[quest])
+                    other_quests.setdefault(quest, info[quest])
             if added:
                 instances[map_id] = (name, quests + added)
                 print("%s (%d): %d more quests from the other sources" % (
@@ -417,7 +426,7 @@ def main(journal_path=None, forever_path=None, dump_path=None, client_path=None)
         "-- pick one of) and items (given). Generated by tools/build_dungeon_quests.py",
         "-- from ForeverDB.net's Dungeons.lua, QuestForever.lua and QuestClassic.lua (cMaNGOS",
         "-- classic-db, GPL-3.0); instances ForeverDB.net lists no quests for: their quest IDs",
-        "-- from Dungeon Journal (by Exehn; game facts only). Do not edit by hand.",
+        "-- from OneForAll (by Smoergi, GPL-3.0-or-later; game facts only). Do not edit by hand.",
         "local addonName, ns = ...",
         "",
         "ns.INSTANCE_QUESTS = {",
